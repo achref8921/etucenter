@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, UserPlus, GraduationCap, DollarSign, Trash2, Clock, Calendar, CalendarX, UserX, MessageCircle } from "lucide-react";
+import { Bell, CheckCheck, UserPlus, GraduationCap, DollarSign, Trash2, Clock, Calendar, CalendarX, UserX, MessageCircle, AlertTriangle } from "lucide-react";
 
 interface Notification {
   id: string;
@@ -137,6 +137,11 @@ export default function NotificationBellDropdown({ role }: { role: string }) {
     if (type === "seance_supprimee") return <CalendarX className="h-4 w-4 text-red-500" />;
     if (type === "absence") return <UserX className="h-4 w-4 text-orange-500" />;
     if (type === "subscription_expiring") return <Clock className="h-4 w-4 text-amber-500" />;
+    if (type === "subscription_due_soon") return <Clock className="h-4 w-4 text-amber-500" />;
+    if (type === "subscription_due_today") return <Clock className="h-4 w-4 text-orange-500" />;
+    if (type === "subscription_grace_warning") return <AlertTriangle className="h-4 w-4 text-red-500" />;
+    if (type === "subscription_auto_suspended") return <CalendarX className="h-4 w-4 text-red-500" />;
+    if (type === "subscription_payment_confirmed") return <DollarSign className="h-4 w-4 text-green-500" />;
     if (type === "message_admin") return <Bell className="h-4 w-4 text-blue-500" />;
     if (type === "chat_message") return <MessageCircle className="h-4 w-4 text-[var(--primary)]" />;
     return <Bell className="h-4 w-4 text-gray-400 dark:text-gray-500" />;
@@ -205,9 +210,9 @@ export default function NotificationBellDropdown({ role }: { role: string }) {
                   key={n.id}
                   onClick={(e) => {
                     void markAsRead(n.id, e);
-                    if (n.type === "chat_message") {
+                    if (n.type === "chat_message" || n.type.startsWith("subscription_")) {
                       setOpen(false);
-                      router.push(n.lien || "/messages");
+                      router.push(n.lien || (n.type === "chat_message" ? "/messages" : "/admin"));
                     }
                   }}
                   className={`group flex items-start gap-3 border-b border-gray-50 px-4 py-3 transition-colors last:border-0 dark:border-[#2a2d35] ${

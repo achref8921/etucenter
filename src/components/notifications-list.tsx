@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, CheckCheck, Loader2, UserPlus, GraduationCap, DollarSign, Clock, Calendar, CalendarX, UserX } from "lucide-react";
+import { Bell, CheckCheck, Loader2, UserPlus, GraduationCap, DollarSign, Clock, Calendar, CalendarX, UserX, AlertTriangle } from "lucide-react";
 
 interface Notification {
   id: string;
@@ -37,6 +37,11 @@ function typeIcon(type: string) {
   if (type === "seance_supprimee") return <CalendarX className="h-5 w-5 text-red-500" />;
   if (type === "absence") return <UserX className="h-5 w-5 text-orange-500" />;
   if (type === "subscription_expiring") return <Clock className="h-5 w-5 text-amber-500" />;
+  if (type === "subscription_due_soon") return <Clock className="h-5 w-5 text-amber-500" />;
+  if (type === "subscription_due_today") return <Clock className="h-5 w-5 text-orange-500" />;
+  if (type === "subscription_grace_warning") return <AlertTriangle className="h-5 w-5 text-red-500" />;
+  if (type === "subscription_auto_suspended") return <CalendarX className="h-5 w-5 text-red-500" />;
+  if (type === "subscription_payment_confirmed") return <DollarSign className="h-5 w-5 text-green-500" />;
   if (type === "message_admin") return <Bell className="h-5 w-5 text-blue-500" />;
   return <Bell className="h-5 w-5 text-gray-400 dark:text-slate-500" />;
 }

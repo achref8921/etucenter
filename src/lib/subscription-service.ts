@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendPushToUsers } from "@/lib/push";
+import { Prisma } from "@prisma/client";
 
 const DAY_MS = 86_400_000;
 const GRACE_DAYS = 3;
@@ -85,6 +86,68 @@ function durationLabel(duree: string | null | undefined): string {
   return "mois";
 }
 
+/**
+ * Crée une notification pour chaque destinataire.
+ * `dedupeSince` évite les doublons pour un même type depuis une date donnée
+ * (par exemple le début de la période d'abonnement).
+ */
+async function createNotifications(opts: {
+  recipients: string[];
+  centerId: string;
+  type: string;
+  titre: string;
+  message: string;
+  lien: string;
+  dedupeSince?: Date | null;
+}): Promise<number> {
+  if (opts.recipients.length === 0) return 0;
+
+  let created = 0;
+  const createdRecipients: string[] = [];
+
+  for (const recipientId of opts.recipients) {
+    if (opts.dedupeSince) {
+      const existing = await prisma.notification.findFirst({
+        where: {
+          destinataireId: recipientId,
+          centerId: opts.centerId,
+          type: opts.type,
+          createdAt: { gte: opts.dedupeSince },
+        },
+        select: { id: true },
+      });
+      if (existing) continue;
+    }
+
+    try {
+      await prisma.notification.create({
+        data: {
+          centerId: opts.centerId,
+          destinataireId: recipientId,
+          titre: opts.titre,
+          message: opts.message,
+          type: opts.type,
+          lien: opts.lien,
+        },
+      });
+      created++;
+      createdRecipients.push(recipientId);
+    } catch (error) {
+      logger.warn("Impossible de créer une notification d'abonnement", { error });
+    }
+  }
+
+  if (createdRecipients.length > 0) {
+    sendPushToUsers(createdRecipients, {
+      title: opts.titre,
+      body: opts.message,
+      url: opts.lien,
+    }).catch(() => {});
+  }
+
+  return created;
+}
+
 async function notifySuperAdmins(opts: {
   centerId: string;
   type: string;
@@ -96,51 +159,141 @@ async function notifySuperAdmins(opts: {
     where: { role: "super_admin", actif: true, deletedAt: null },
     select: { id: true },
   });
-  if (admins.length === 0) return 0;
 
-  const todayStart = startOfUtcDay(new Date());
-  let created = 0;
-
-  for (const admin of admins) {
-    if (opts.dedupeSameDay) {
-      const existing = await prisma.notification.findFirst({
-        where: {
-          destinataireId: admin.id,
-          centerId: opts.centerId,
-          type: opts.type,
-          createdAt: { gte: todayStart },
-        },
-        select: { id: true },
-      });
-      if (existing) continue;
-    }
-
-    try {
-      await prisma.notification.create({
-        data: {
-          centerId: opts.centerId,
-          destinataireId: admin.id,
-          titre: opts.titre,
-          message: opts.message,
-          type: opts.type,
-          lien: "/super-admin/abonnements",
-        },
-      });
-      created++;
-    } catch (error) {
-      logger.warn("Impossible de créer une notification d'abonnement", { error });
-    }
-  }
-
-  if (created > 0) {
-    sendPushToUsers(
-      admins.map((a) => a.id),
-      { title: opts.titre, body: opts.message, url: "/super-admin/abonnements" }
-    ).catch(() => {});
-  }
-
-  return created;
+  return createNotifications({
+    recipients: admins.map((a) => a.id),
+    centerId: opts.centerId,
+    type: opts.type,
+    titre: opts.titre,
+    message: opts.message,
+    lien: "/super-admin/abonnements",
+    dedupeSince: opts.dedupeSameDay ? startOfUtcDay(new Date()) : null,
+  });
 }
+
+/**
+ * Notifie les administrateurs du centre (le propriétaire et ses gérants)
+ * directement dans leur compte, avec un lien vers leur tableau de bord.
+ */
+async function notifyCenterAdmins(opts: {
+  centerId: string;
+  type: string;
+  titre: string;
+  message: string;
+  dedupeSince?: Date | null;
+}): Promise<number> {
+  const admins = await prisma.utilisateur.findMany({
+    where: {
+      centerId: opts.centerId,
+      role: "admin",
+      actif: true,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+
+  return createNotifications({
+    recipients: admins.map((a) => a.id),
+    centerId: opts.centerId,
+    type: opts.type,
+    titre: opts.titre,
+    message: opts.message,
+    lien: "/admin",
+    dedupeSince: opts.dedupeSince ?? null,
+  });
+}
+
+interface CenterWithSubscription {
+  id: string;
+  name: string;
+  active: boolean;
+  subscriptionSuspendedAt: Date | null;
+  _count: { utilisateurs: number };
+  subscriptions: Array<{
+    id: string;
+    montant: unknown;
+    duree: string | null;
+    dateDebut: Date;
+    dateFin: Date;
+    paidAt: Date | null;
+  }>;
+}
+
+function buildOverview(
+  center: CenterWithSubscription,
+  now: Date,
+  today: Date
+): SubscriptionOverview {
+  const sub = center.subscriptions[0] ?? null;
+  const base: SubscriptionOverview = {
+    centerId: center.id,
+    centerName: center.name,
+    centerActive: center.active,
+    usersCount: center._count.utilisateurs,
+    subscriptionId: null,
+    montant: 0,
+    duree: null,
+    lastPaymentDate: null,
+    periodStart: null,
+    dateFin: null,
+    daysLeft: null,
+    daysSincePayment: null,
+    periodDays: null,
+    progress: 0,
+    paidThisMonth: false,
+    suspendedAt: center.subscriptionSuspendedAt?.toISOString() ?? null,
+    state: "none",
+  };
+
+  if (!sub) {
+    base.state = center.subscriptionSuspendedAt ? "suspended" : "none";
+    return base;
+  }
+
+  const due = startOfUtcDay(sub.dateFin);
+  const daysLeft = daysBetween(today, due);
+  const periodDays = Math.max(1, daysBetween(sub.dateDebut, sub.dateFin));
+  const elapsed = Math.max(0, Math.min(periodDays, daysBetween(sub.dateDebut, today)));
+  const lastPayment = sub.paidAt ?? sub.dateDebut;
+
+  let state: SubscriptionState = "active";
+  if (center.subscriptionSuspendedAt) {
+    state = "suspended";
+  } else if (daysLeft < 0) {
+    state = daysLeft >= -GRACE_DAYS ? "grace" : "overdue";
+  } else if (daysLeft === 0) {
+    state = "due_today";
+  } else if (daysLeft <= REMINDER_DAYS_BEFORE) {
+    state = "due_soon";
+  }
+
+  if (!center.active && state !== "suspended") state = "overdue";
+
+  return {
+    ...base,
+    subscriptionId: sub.id,
+    montant: Number(sub.montant),
+    duree: sub.duree,
+    lastPaymentDate: lastPayment.toISOString(),
+    periodStart: sub.dateDebut.toISOString(),
+    dateFin: sub.dateFin.toISOString(),
+    daysLeft,
+    daysSincePayment: Math.max(0, daysBetween(lastPayment, today)),
+    periodDays,
+    progress: Math.round((elapsed / periodDays) * 100),
+    paidThisMonth: sameUtcMonth(lastPayment, now),
+    state,
+  };
+}
+
+const CENTER_SUBSCRIPTION_INCLUDE = Prisma.validator<Prisma.CenterInclude>()({
+  _count: { select: { utilisateurs: true } },
+  subscriptions: {
+    where: { statut: { in: ["active", "expired"] } },
+    orderBy: [{ dateFin: "desc" }],
+    take: 1,
+  },
+});
 
 export async function getSubscriptionOverviews(): Promise<SubscriptionOverview[]> {
   const now = new Date();
@@ -148,78 +301,69 @@ export async function getSubscriptionOverviews(): Promise<SubscriptionOverview[]
 
   const centers = await prisma.center.findMany({
     orderBy: { name: "asc" },
-    include: {
-      _count: { select: { utilisateurs: true } },
-      subscriptions: {
-        where: { statut: { in: ["active", "expired"] } },
-        orderBy: [{ dateFin: "desc" }],
-        take: 1,
-      },
-    },
+    include: CENTER_SUBSCRIPTION_INCLUDE,
   });
 
-  return centers.map((center) => {
-    const sub = center.subscriptions[0] ?? null;
-    const base: SubscriptionOverview = {
-      centerId: center.id,
-      centerName: center.name,
-      centerActive: center.active,
-      usersCount: center._count.utilisateurs,
-      subscriptionId: null,
-      montant: 0,
-      duree: null,
-      lastPaymentDate: null,
-      periodStart: null,
-      dateFin: null,
-      daysLeft: null,
-      daysSincePayment: null,
-      periodDays: null,
-      progress: 0,
-      paidThisMonth: false,
-      suspendedAt: center.subscriptionSuspendedAt?.toISOString() ?? null,
-      state: "none",
-    };
+  return centers.map((center) => buildOverview(center, now, today));
+}
 
-    if (!sub) {
-      base.state = center.subscriptionSuspendedAt ? "suspended" : "none";
-      return base;
-    }
+/** Abonnement d'un centre précis (utilisé pour le bandeau du compte centre). */
+export async function getCenterSubscriptionOverview(
+  centerId: string
+): Promise<SubscriptionOverview | null> {
+  const now = new Date();
+  const today = startOfUtcDay(now);
 
-    const due = startOfUtcDay(sub.dateFin);
-    const daysLeft = daysBetween(today, due);
-    const periodDays = Math.max(1, daysBetween(sub.dateDebut, sub.dateFin));
-    const elapsed = Math.max(0, Math.min(periodDays, daysBetween(sub.dateDebut, today)));
-    const lastPayment = sub.paidAt ?? sub.dateDebut;
-
-    let state: SubscriptionState = "active";
-    if (center.subscriptionSuspendedAt) {
-      state = "suspended";
-    } else if (daysLeft < 0) {
-      state = daysLeft >= -GRACE_DAYS ? "grace" : "overdue";
-    } else if (daysLeft === 0) {
-      state = "due_today";
-    } else if (daysLeft <= REMINDER_DAYS_BEFORE) {
-      state = "due_soon";
-    }
-
-    if (!center.active && state !== "suspended") state = "overdue";
-
-    return {
-      ...base,
-      subscriptionId: sub.id,
-      montant: Number(sub.montant),
-      duree: sub.duree,
-      lastPaymentDate: lastPayment.toISOString(),
-      periodStart: sub.dateDebut.toISOString(),
-      dateFin: sub.dateFin.toISOString(),
-      daysLeft,
-      daysSincePayment: Math.max(0, daysBetween(lastPayment, today)),
-      periodDays,
-      progress: Math.round((elapsed / periodDays) * 100),
-      paidThisMonth: sameUtcMonth(lastPayment, now),
-      state,
-    };
+  const center = await prisma.center.findUnique({
+    where: { id: centerId },
+    include: CENTER_SUBSCRIPTION_INCLUDE,
   });
+
+  if (!center) return null;
+  return buildOverview(center, now, today);
+}
+
+export type CenterSubscriptionNoticeState =
+  | "due_soon"
+  | "due_today"
+  | "grace"
+  | "overdue"
+  | "suspended";
+
+export interface CenterSubscriptionNotice {
+  state: CenterSubscriptionNoticeState;
+  daysLeft: number;
+  dateFin: string;
+  montant: number;
+  duree: string | null;
+}
+
+/**
+ * Renvoie le rappel à afficher dans le compte du centre, ou `null` si
+ * l'abonnement est encore loin de l'échéance.
+ */
+export async function getCenterSubscriptionNotice(
+  centerId: string
+): Promise<CenterSubscriptionNotice | null> {
+  const overview = await getCenterSubscriptionOverview(centerId);
+  if (!overview) return null;
+  if (
+    overview.state !== "due_soon" &&
+    overview.state !== "due_today" &&
+    overview.state !== "grace" &&
+    overview.state !== "overdue" &&
+    overview.state !== "suspended"
+  ) {
+    return null;
+  }
+
+  return {
+    state: overview.state,
+    daysLeft: overview.daysLeft ?? 0,
+    dateFin: overview.dateFin ?? "",
+    montant: overview.montant,
+    duree: overview.duree,
+  };
 }
 
 /**
@@ -386,6 +530,22 @@ export async function recordSubscriptionPayment(input: {
     message,
   });
 
+  // Confirmation directement dans le compte du centre.
+  const centerMessage = affectsCurrentPeriod
+    ? `Votre paiement de ${formatAmount(montant)} DT a bien été enregistré. ` +
+      `Votre abonnement est actif jusqu'au ${formatDate(dateFin)} (${daysRemaining} jour${daysRemaining > 1 ? "s" : ""} restant${daysRemaining > 1 ? "s" : ""}).`
+    : backdated
+      ? `Un paiement antérieur de ${formatAmount(montant)} DT a été enregistré (période du ${formatDate(start)} au ${formatDate(dateFin)}). ` +
+        `Votre abonnement actuel reste inchangé.`
+      : `Votre paiement de ${formatAmount(montant)} DT a bien été enregistré.`;
+
+  await notifyCenterAdmins({
+    centerId,
+    type: "subscription_payment_confirmed",
+    titre: "Abonnement : paiement enregistré",
+    message: centerMessage,
+  });
+
   return {
     subscription: {
       id: subscription.id,
@@ -410,6 +570,10 @@ export interface ReminderRunResult {
   graceWarnings: number;
   suspendedCenters: number;
   suspendedNames: string[];
+  centerReminders: number;
+  centerDueToday: number;
+  centerGraceWarnings: number;
+  centerSuspended: number;
 }
 
 /**
@@ -432,6 +596,10 @@ export async function runSubscriptionReminders(options?: {
     graceWarnings: 0,
     suspendedCenters: 0,
     suspendedNames: [],
+    centerReminders: 0,
+    centerDueToday: 0,
+    centerGraceWarnings: 0,
+    centerSuspended: 0,
   };
 
   const centers = await prisma.center.findMany({
@@ -461,17 +629,37 @@ export async function runSubscriptionReminders(options?: {
     const dueLabel = formatDate(sub.dateFin);
     const amount = formatAmount(sub.montant);
 
-    if (daysLeft === REMINDER_DAYS_BEFORE) {
-      const created = await notifySuperAdmins({
+    if (daysLeft > 0 && daysLeft <= REMINDER_DAYS_BEFORE) {
+      // Super admin : rappel unique à J-3 (comportement historique).
+      if (daysLeft === REMINDER_DAYS_BEFORE) {
+        const created = await notifySuperAdmins({
+          centerId: center.id,
+          type: "subscription_reminder_j3",
+          titre: "Abonnement : 3 jours restants",
+          message:
+            `Il reste 3 jours pour encaisser l'abonnement de ${center.name}. ` +
+            `Échéance : ${dueLabel}. Montant attendu : ${amount} DT.`,
+          dedupeSameDay: true,
+        });
+        result.reminderJ3 += created;
+      }
+
+      // Centre : rappel dès qu'il reste 1 à 3 jours, une seule fois par période.
+      const centerCreated = await notifyCenterAdmins({
         centerId: center.id,
-        type: "subscription_reminder_j3",
-        titre: "Abonnement : 3 jours restants",
+        type: "subscription_due_soon",
+        titre:
+          daysLeft === 1
+            ? "Abonnement : échéance demain"
+            : `Abonnement : échéance dans ${daysLeft} jours`,
         message:
-          `Il reste 3 jours pour encaisser l'abonnement de ${center.name}. ` +
-          `Échéance : ${dueLabel}. Montant attendu : ${amount} DT.`,
-        dedupeSameDay: true,
+          `L'abonnement de votre centre ${center.name} arrive à échéance le ${dueLabel} ` +
+          `(${daysLeft} jour${daysLeft > 1 ? "s" : ""} restant${daysLeft > 1 ? "s" : ""}). ` +
+          `Montant à régler : ${amount} DT. Pensez à le régulariser auprès de l'administration pour éviter le gel des comptes.`,
+        // Une seule relance « échéance proche » par période d'abonnement.
+        dedupeSince: startOfUtcDay(sub.dateDebut),
       });
-      result.reminderJ3 += created;
+      result.centerReminders += centerCreated;
       continue;
     }
 
@@ -486,6 +674,17 @@ export async function runSubscriptionReminders(options?: {
         dedupeSameDay: true,
       });
       result.dueToday += created;
+
+      const centerCreated = await notifyCenterAdmins({
+        centerId: center.id,
+        type: "subscription_due_today",
+        titre: "Abonnement : à régler aujourd'hui",
+        message:
+          `L'abonnement de votre centre ${center.name} arrive à échéance aujourd'hui (${dueLabel}). ` +
+          `Montant : ${amount} DT. Réglez le paiement dès aujourd'hui pour éviter le gel des comptes.`,
+        dedupeSince: startOfUtcDay(new Date()),
+      });
+      result.centerDueToday += centerCreated;
       continue;
     }
 
@@ -504,6 +703,19 @@ export async function runSubscriptionReminders(options?: {
         dedupeSameDay: true,
       });
       result.graceWarnings += created;
+
+      const centerCreated = await notifyCenterAdmins({
+        centerId: center.id,
+        type: "subscription_grace_warning",
+        titre: `Abonnement impayé : jour ${graceDay}/${GRACE_DAYS} de grâce`,
+        message:
+          `L'abonnement de votre centre ${center.name} est impayé depuis le ${dueLabel}. ` +
+          (remaining > 0
+            ? `Sans paiement, vos comptes seront gelés automatiquement dans ${remaining} jour${remaining > 1 ? "s" : ""}.`
+            : "Sans paiement, vos comptes seront gelés automatiquement demain."),
+        dedupeSince: startOfUtcDay(new Date()),
+      });
+      result.centerGraceWarnings += centerCreated;
       continue;
     }
 
@@ -543,6 +755,17 @@ export async function runSubscriptionReminders(options?: {
           `La période de grâce de ${GRACE_DAYS} jours est terminée pour ${center.name}. ` +
           `Ses comptes ont été gelés automatiquement. Enregistrez le paiement pour réactiver le centre.`,
       });
+
+      const centerCreated = await notifyCenterAdmins({
+        centerId: center.id,
+        type: "subscription_auto_suspended",
+        titre: "Abonnement : comptes gelés",
+        message:
+          `L'abonnement de votre centre ${center.name} est impayé depuis le ${dueLabel}. ` +
+          `La période de grâce est terminée : vos comptes ont été gelés automatiquement. ` +
+          `Contactez l'administration dès que possible pour régulariser et réactiver le centre.`,
+      });
+      result.centerSuspended += centerCreated;
     }
   }
 

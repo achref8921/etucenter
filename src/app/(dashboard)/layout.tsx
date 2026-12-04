@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isMaintenanceMode } from "@/lib/settings";
+import { getCenterSubscriptionNotice } from "@/lib/subscription-service";
 import DashboardLayoutClient from "@/components/layout/dashboard-layout";
 import type { SessionUser } from "@/types";
 
@@ -47,6 +48,10 @@ export default async function DashboardRootLayout({
 
   const frozen = (session.user as any).frozen === true;
 
+  // Bandeau d'échéance d'abonnement affiché au propriétaire/gérant du centre.
+  const subscriptionNotice =
+    role === "admin" && centerId ? await getCenterSubscriptionNotice(centerId) : null;
+
   const user: SessionUser = {
     id: session.user.id,
     nom: session.user.nom,
@@ -61,7 +66,13 @@ export default async function DashboardRootLayout({
   };
 
   return (
-    <DashboardLayoutClient user={user} centerName={centerName} centerLogo={centerLogo} frozen={frozen}>
+    <DashboardLayoutClient
+      user={user}
+      centerName={centerName}
+      centerLogo={centerLogo}
+      frozen={frozen}
+      subscriptionNotice={subscriptionNotice}
+    >
       {children}
     </DashboardLayoutClient>
   );

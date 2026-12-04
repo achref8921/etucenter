@@ -16,6 +16,8 @@ import CenterWatermark from "./center-watermark";
 import RouteTransition from "./route-transition";
 import { setCachedBranding } from "@/lib/branding-cache";
 import { ChatUnreadProvider } from "@/components/chat/chat-unread-provider";
+import { AlertTriangle, Clock, CreditCard } from "lucide-react";
+import type { CenterSubscriptionNotice } from "@/lib/subscription-service";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -34,6 +36,105 @@ interface DashboardLayoutProps {
   centerName?: string;
   centerLogo?: string | null;
   frozen?: boolean;
+  subscriptionNotice?: CenterSubscriptionNotice | null;
+}
+
+const GRACE_DAYS = 3;
+
+function formatNoticeDate(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function SubscriptionBanner({ notice }: { notice: CenterSubscriptionNotice }) {
+  const dateLabel = formatNoticeDate(notice.dateFin);
+  const amount = notice.montant.toLocaleString("fr-TN");
+
+  const urgent =
+    notice.state === "due_today" ||
+    notice.state === "grace" ||
+    notice.state === "overdue" ||
+    notice.state === "suspended";
+
+  let title = "Abonnement";
+  let detail = "";
+
+  if (notice.state === "due_soon") {
+    title =
+      notice.daysLeft === 1
+        ? "Abonnement : échéance demain"
+        : `Abonnement : ${notice.daysLeft} jours restants`;
+    detail = `Échéance le ${dateLabel}. Montant à régler : ${amount} DT.`;
+  } else if (notice.state === "due_today") {
+    title = "Abonnement : à régler aujourd'hui";
+    detail = `Échéance le ${dateLabel}. Montant : ${amount} DT.`;
+  } else if (notice.state === "grace") {
+    const remaining = Math.max(0, GRACE_DAYS + notice.daysLeft);
+    title = `Abonnement impayé — jour ${Math.abs(notice.daysLeft)}/${GRACE_DAYS} de grâce`;
+    detail =
+      remaining > 0
+        ? `Échéance dépassée depuis le ${dateLabel}. Sans paiement, vos comptes seront gelés dans ${remaining} jour${remaining > 1 ? "s" : ""}.`
+        : `Échéance dépassée depuis le ${dateLabel}. Sans paiement, vos comptes seront gelés demain.`;
+  } else if (notice.state === "overdue") {
+    title = "Abonnement expiré";
+    detail = `Échéance dépassée depuis le ${dateLabel}. Montant : ${amount} DT. Régularisez auprès de l'administration.`;
+  } else {
+    title = "Abonnement impayé : comptes gelés";
+    detail = `Échéance dépassée depuis le ${dateLabel}. Régularisez auprès de l'administration pour réactiver votre centre.`;
+  }
+
+  const Icon = urgent ? AlertTriangle : Clock;
+
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-3 border-b px-4 py-2.5 sm:px-5 ${
+        urgent
+          ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-200"
+          : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200"
+      }`}
+    >
+      <span
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+          urgent
+            ? "bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300"
+            : "bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300"
+        }`}
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-[13px] font-semibold">
+          {title}
+          {!urgent && (
+            <span className="inline-flex h-1.5 w-1.5 rounded-full bg-amber-500">
+              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-amber-500" />
+            </span>
+          )}
+        </p>
+        <p className="mt-0.5 text-[12px] leading-relaxed opacity-90">{detail}</p>
+      </div>
+      {notice.montant > 0 && (
+        <span
+          className={`hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:flex ${
+            urgent
+              ? "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200"
+              : "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200"
+          }`}
+        >
+          <CreditCard className="h-3 w-3" />
+          {amount} DT
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function DashboardLayoutClient(props: DashboardLayoutProps) {
@@ -44,7 +145,7 @@ export default function DashboardLayoutClient(props: DashboardLayoutProps) {
   );
 }
 
-function DashboardShell({ children, user, centerName, centerLogo, frozen }: DashboardLayoutProps) {
+function DashboardShell({ children, user, centerName, centerLogo, frozen, subscriptionNotice }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [frozenState, setFrozenState] = useState(!!frozen);
   const pathname = usePathname();
@@ -111,6 +212,9 @@ function DashboardShell({ children, user, centerName, centerLogo, frozen }: Dash
             onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
             fallbackUser={user}
           />
+          {user.role === "admin" && subscriptionNotice && (
+            <SubscriptionBanner notice={subscriptionNotice} />
+          )}
           {frozenState && (
             <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-[var(--text-body)] font-medium text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
               Compte gelé : aucune modification autorisée
