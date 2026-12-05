@@ -1,6 +1,18 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  addDaysToDayValue,
+  appNow,
+  dayValue,
+  endOfDayInstant,
+  endOfMonthInstant,
+  monthKey as monthKeyTz,
+  startOfDayInstant,
+  startOfMonthInstant,
+  timeValueToHm,
+  zonedParts,
+} from "@/lib/timezone";
 import type { PeriodKey } from "./engine";
 
 export const RATTRAPAGE_MARKER = "rattrapage";
@@ -15,49 +27,43 @@ export function int(n: number): string {
   return Math.round(n).toLocaleString("fr-FR");
 }
 
-function startOfDay(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function endOfDay(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(23, 59, 59, 999);
-  return x;
-}
-
-export function periodRange(period: PeriodKey, now = new Date()): { from: Date | null; to: Date | null } {
+export function periodRange(period: PeriodKey, now = appNow()): { from: Date | null; to: Date | null } {
+  const p = zonedParts(now);
+  const today = dayValue(now);
   switch (period) {
     case "today":
-      return { from: startOfDay(now), to: endOfDay(now) };
+      return { from: startOfDayInstant(now), to: endOfDayInstant(now) };
     case "week": {
-      const day = now.getDay(); // 0=dimanche
-      const diff = day === 0 ? 6 : day - 1;
-      const monday = startOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff));
-      return { from: monday, to: endOfDay(now) };
+      const weekday = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay(); // 0=dimanche
+      const diff = weekday === 0 ? 6 : weekday - 1;
+      const monday = addDaysToDayValue(today, -diff);
+      return { from: startOfDayInstant(monday), to: endOfDayInstant(now) };
     }
     case "month": {
-      const from = new Date(now.getFullYear(), now.getMonth(), 1);
-      const to = endOfDay(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-      return { from, to };
+      const anchor = new Date(Date.UTC(p.year, p.month - 1, 15));
+      return { from: startOfMonthInstant(anchor), to: endOfMonthInstant(anchor) };
     }
     case "prev_month": {
-      const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const to = endOfDay(new Date(now.getFullYear(), now.getMonth(), 0));
-      return { from, to };
+      const anchor = new Date(Date.UTC(p.year, p.month - 2, 15));
+      return { from: startOfMonthInstant(anchor), to: endOfMonthInstant(anchor) };
     }
-    case "year":
-      return { from: new Date(now.getFullYear(), 0, 1), to: endOfDay(now) };
+    case "year": {
+      const anchor = new Date(Date.UTC(p.year, 0, 15));
+      return { from: startOfMonthInstant(anchor), to: endOfDayInstant(now) };
+    }
     case "last30":
-      return { from: endOfDay(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)), to: endOfDay(now) };
+      return {
+        from: startOfDayInstant(addDaysToDayValue(today, -30)),
+        to: endOfDayInstant(now),
+      };
     case "all":
     default:
-      return { from: null, to: endOfDay(now) };
+      return { from: null, to: endOfDayInstant(now) };
   }
 }
 
 export function monthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return monthKeyTz(d);
 }
 
 // ─── Unpaid (même formule que le dashboard /admin) ─────────────────────────
@@ -83,7 +89,7 @@ export interface UnpaidResult {
 export async function unpaidRows(
   centerId: string,
   period: PeriodKey,
-  now = new Date(),
+  now = appNow(),
   profId?: string
 ): Promise<UnpaidResult> {
   const { from, to } = periodRange(period === "all" ? "all" : "month", now);
@@ -112,7 +118,21 @@ export async function unpaidRows(
         FROM presences pr
         JOIN seances s ON pr.seance_id = s.id
         JOIN groupes g ON s.groupe_id = g.id
-        LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+        LEFT JOIN LATERAL (
+          SELECT i2.forfait_montant, i2.forfait_seances
+          FROM inscriptions i2
+          WHERE i2.eleve_id = pr.eleve_id
+            AND i2.groupe_id = g.id
+            AND (
+              i2.statut = 'actif'
+              OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+            )
+          ORDER BY
+            CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+            CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+            i2.date_debut DESC NULLS LAST
+          LIMIT 1
+        ) i ON TRUE
         WHERE pr.statut = 'present' AND s.statut <> 'annulee' AND g.center_id = ${centerId}::uuid ${dueFilter} ${profFilter}
         GROUP BY pr.eleve_id, s.groupe_id
       ) d
@@ -150,7 +170,7 @@ export async function unpaidRows(
 
 // ─── Revenu par matière (même logique paid_this_month du dashboard) ────────
 
-export async function revenueByMatiere(centerId: string, period: PeriodKey, now = new Date()) {
+export async function revenueByMatiere(centerId: string, period: PeriodKey, now = appNow()) {
   const { from, to } = periodRange(period, now);
   const raw = await prisma.$queryRawUnsafe<{ matiere_nom: string | null; revenue: number }[]>(
     `WITH all_sessions AS (
@@ -164,7 +184,21 @@ export async function revenueByMatiere(centerId: string, period: PeriodKey, now 
         FROM presences pr
         JOIN seances s ON pr.seance_id = s.id
         JOIN groupes g ON s.groupe_id = g.id
-        LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+        LEFT JOIN LATERAL (
+          SELECT i2.forfait_montant, i2.forfait_seances
+          FROM inscriptions i2
+          WHERE i2.eleve_id = pr.eleve_id
+            AND i2.groupe_id = g.id
+            AND (
+              i2.statut = 'actif'
+              OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+            )
+          ORDER BY
+            CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+            CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+            i2.date_debut DESC NULLS LAST
+          LIMIT 1
+        ) i ON TRUE
         WHERE pr.statut = 'present' AND s.statut = 'terminee' AND g.center_id = $1::uuid
           AND s.date <= $2::timestamptz
       ),
@@ -210,7 +244,7 @@ export interface SeanceScope {
   profId?: string;
 }
 
-function presenceWhere(scope: SeanceScope, period: PeriodKey, now = new Date()) {
+function presenceWhere(scope: SeanceScope, period: PeriodKey, now = appNow()) {
   const { from, to } = periodRange(period, now);
   return {
     statut: { in: ["present", "absent"] as any },
@@ -222,7 +256,7 @@ function presenceWhere(scope: SeanceScope, period: PeriodKey, now = new Date()) 
   } as any;
 }
 
-export async function attendanceCounts(scope: SeanceScope, period: PeriodKey, now = new Date()) {
+export async function attendanceCounts(scope: SeanceScope, period: PeriodKey, now = appNow()) {
   const rows = (await prisma.presence.groupBy({
     by: ["statut"],
     where: presenceWhere(scope, period, now),
@@ -245,7 +279,7 @@ export interface AbsentEntry {
   heure: string;
 }
 
-export async function absentList(scope: SeanceScope, period: PeriodKey, now = new Date()): Promise<AbsentEntry[]> {
+export async function absentList(scope: SeanceScope, period: PeriodKey, now = appNow()): Promise<AbsentEntry[]> {
   const p = presenceWhere(scope, period, now);
   p.statut = "absent";
   const rows = await prisma.presence.findMany({
@@ -262,10 +296,7 @@ export async function absentList(scope: SeanceScope, period: PeriodKey, now = ne
     prenom: r.eleve.prenom,
     groupeNom: r.seance.groupe.nom,
     date: formatDate(r.seance.date),
-    heure:
-      r.seance.heureDebut != null
-        ? r.seance.heureDebut.toISOString().slice(11, 16)
-        : "",
+    heure: timeValueToHm(r.seance.heureDebut),
   }));
 }
 
@@ -273,7 +304,7 @@ export async function mostAbsentStudents(
   scope: SeanceScope,
   period: PeriodKey,
   n = 5,
-  now = new Date()
+  now = appNow()
 ) {
   const { from, to } = periodRange(period, now);
   const raw = await prisma.$queryRaw`
@@ -298,7 +329,7 @@ export async function mostAbsentStudents(
   }));
 }
 
-export async function mostAbsentGroups(centerId: string, period: PeriodKey, n = 5, now = new Date()) {
+export async function mostAbsentGroups(centerId: string, period: PeriodKey, n = 5, now = appNow()) {
   const { from, to } = periodRange(period, now);
   const raw = await prisma.$queryRaw`
     SELECT g.id, g.nom AS nom, COUNT(*)::int AS nb
@@ -320,7 +351,7 @@ export async function mostAbsentGroups(centerId: string, period: PeriodKey, n = 
   }));
 }
 
-export async function mostAbsentProfs(centerId: string, period: PeriodKey, n = 5, now = new Date()) {
+export async function mostAbsentProfs(centerId: string, period: PeriodKey, n = 5, now = appNow()) {
   const { from, to } = periodRange(period, now);
   const raw = await prisma.$queryRaw`
     SELECT u.id, u.prenom, u.nom, COUNT(*)::int AS nb
@@ -358,7 +389,7 @@ export interface SeanceInfo {
 export async function seancesInRange(
   scope: SeanceScope,
   period: PeriodKey,
-  now = new Date()
+  now = appNow()
 ): Promise<SeanceInfo[]> {
   const { from, to } = periodRange(period, now);
   const rows = await prisma.seance.findMany({
@@ -384,7 +415,7 @@ export async function seancesInRange(
   });
   return rows.map((r) => ({
     date: formatDate(r.date),
-    heure: r.heureDebut != null ? r.heureDebut.toISOString().slice(11, 16) : "",
+    heure: timeValueToHm(r.heureDebut),
     groupeNom: r.groupe.nom,
     matiere: r.groupe.matiere?.nom ?? null,
     prof: r.groupe.prof
@@ -417,13 +448,13 @@ export async function unverifiedSeances(scope: SeanceScope, n = 10) {
   });
   return rows.map((r) => ({
     date: formatDate(r.date),
-    heure: r.heureDebut != null ? r.heureDebut.toISOString().slice(11, 16) : "",
+    heure: timeValueToHm(r.heureDebut),
     groupeNom: r.groupe.nom,
     matiere: r.groupe.matiere?.nom ?? null,
   }));
 }
 
-export async function rattrapageSeances(scope: SeanceScope, period: PeriodKey, now = new Date()) {
+export async function rattrapageSeances(scope: SeanceScope, period: PeriodKey, now = appNow()) {
   const { from, to } = periodRange(period, now);
   const rows = await prisma.seance.findMany({
     where: {
@@ -447,7 +478,7 @@ export async function rattrapageSeances(scope: SeanceScope, period: PeriodKey, n
   });
   return rows.map((r) => ({
     date: formatDate(r.date),
-    heure: r.heureDebut != null ? r.heureDebut.toISOString().slice(11, 16) : "",
+    heure: timeValueToHm(r.heureDebut),
     groupeNom: r.groupe.nom,
     prof: r.groupe.prof ? `${r.groupe.prof.prenom} ${r.groupe.prof.nom}` : null,
     n: r._count.presences,
@@ -596,9 +627,9 @@ export async function candidateStudents(centerId: string, profId?: string) {
 
 // ─── Vague 2 : décision-support (briefs, santé, recouvrement, risque) ──────
 
-export async function revenueToday(centerId: string, now = new Date()) {
-  const from = startOfDay(now);
-  const to = endOfDay(now);
+export async function revenueToday(centerId: string, now = appNow()) {
+  const from = startOfDayInstant(now);
+  const to = endOfDayInstant(now);
   const agg = await prisma.paiement.aggregate({
     _sum: { montant: true },
     _count: { _all: true },
@@ -616,7 +647,7 @@ export interface CollectionStats {
   rate: number; // 0..1
 }
 
-export async function collectionStats(centerId: string, now = new Date()): Promise<CollectionStats> {
+export async function collectionStats(centerId: string, now = appNow()): Promise<CollectionStats> {
   const { from, to } = periodRange("month", now);
   const raw = await prisma.$queryRawUnsafe<{ paid: number; due: number }[]>(
     `WITH all_sessions AS (
@@ -630,7 +661,21 @@ export async function collectionStats(centerId: string, now = new Date()): Promi
         FROM presences pr
         JOIN seances s ON pr.seance_id = s.id
         JOIN groupes g ON s.groupe_id = g.id
-        LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+        LEFT JOIN LATERAL (
+          SELECT i2.forfait_montant, i2.forfait_seances
+          FROM inscriptions i2
+          WHERE i2.eleve_id = pr.eleve_id
+            AND i2.groupe_id = g.id
+            AND (
+              i2.statut = 'actif'
+              OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+            )
+          ORDER BY
+            CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+            CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+            i2.date_debut DESC NULLS LAST
+          LIMIT 1
+        ) i ON TRUE
         WHERE pr.statut = 'present' AND s.statut = 'terminee' AND g.center_id = $1::uuid
           AND s.date <= $2::timestamptz
       ),
@@ -671,7 +716,7 @@ export interface PaymentMethodRow {
   total: number;
 }
 
-export async function paymentMethods(centerId: string, now = new Date()) {
+export async function paymentMethods(centerId: string, now = appNow()) {
   const { from, to } = periodRange("month", now);
   const methods = await prisma.$queryRaw<{ methode: string; nb: number; total: number }[]>(
     Prisma.sql`SELECT pai.methode_paiement AS methode, COUNT(*)::int AS nb, SUM(pai.montant)::float AS total
@@ -687,7 +732,11 @@ export async function paymentMethods(centerId: string, now = new Date()) {
       FROM paiements pai
       JOIN groupes g ON pai.groupe_id = g.id
       WHERE g.center_id = ${centerId}::uuid
-        AND pai.date_paiement >= ${new Date(now.getFullYear(), now.getMonth() - 5, 1)}::timestamptz
+        AND pai.date_paiement >= ${startOfMonthInstant(
+          new Date(
+            Date.UTC(zonedParts(now).year, zonedParts(now).month - 6, 15)
+          )
+        )}::timestamptz
       GROUP BY ym
       ORDER BY total DESC
       LIMIT 1`
@@ -705,7 +754,7 @@ export interface ChurnRow {
   lastDate: Date | null;
 }
 
-export async function churnRisk(centerId: string, days = 14, now = new Date()): Promise<ChurnRow[]> {
+export async function churnRisk(centerId: string, days = 14, now = appNow()): Promise<ChurnRow[]> {
   const raw = await prisma.$queryRaw<Record<string, unknown>[]>(
     Prisma.sql`SELECT u.prenom, u.nom, g.nom AS groupe_nom, MAX(s.date) AS last_date
       FROM presences pr
@@ -714,7 +763,7 @@ export async function churnRisk(centerId: string, days = 14, now = new Date()): 
       JOIN utilisateurs u ON u.id = pr.eleve_id
       WHERE pr.statut = 'present' AND s.statut <> 'annulee' AND g.center_id = ${centerId}::uuid
       GROUP BY u.id, g.id
-      HAVING MAX(s.date) < (${endOfDay(new Date(now.getTime() - days * 86400000) as any as Date)}::timestamptz)::date
+      HAVING MAX(s.date) < ${dayValue(new Date(now.getTime() - days * 86400000))}::date
       ORDER BY MAX(s.date) DESC
       LIMIT 20`
   );
@@ -726,7 +775,7 @@ export async function churnRisk(centerId: string, days = 14, now = new Date()): 
   }));
 }
 
-export async function newStudentsMonth(centerId: string, now = new Date()) {
+export async function newStudentsMonth(centerId: string, now = appNow()) {
   const { from } = periodRange("month", now);
   const rows = await prisma.utilisateur.findMany({
     where: {
@@ -750,9 +799,9 @@ export interface ProfNoPointRow {
   groupes: string[];
 }
 
-export async function profVerificationToday(centerId: string, now = new Date()) {
-  const from = startOfDay(now);
-  const to = endOfDay(now);
+export async function profVerificationToday(centerId: string, now = appNow()) {
+  const from = startOfDayInstant(now);
+  const to = endOfDayInstant(now);
   const raw = await prisma.$queryRaw<Record<string, unknown>[]>(
     Prisma.sql`WITH unpointed AS (
         SELECT s.id AS seance_id, s.groupe_id
@@ -808,7 +857,7 @@ export async function studentProfileData(
   centerId: string,
   studentId: string,
   profId?: string,
-  now = new Date()
+  now = appNow()
 ): Promise<StudentProfileData> {
   const scope = { centerId, ...(profId ? { profId } : {}) };
   const [txn, att, lastP, insc, next] = await Promise.all([
@@ -835,7 +884,7 @@ export async function studentProfileData(
     }),
     prisma.seance.findFirst({
       where: {
-        date: { gte: startOfDay(now) },
+        date: { gte: dayValue(now) },
         statut: { in: ["planifiee", "en_cours"] },
         groupe: {
           ...scope,
@@ -866,7 +915,7 @@ export async function studentProfileData(
     nextSeance: next
       ? {
           date: next.date,
-          heure: next.heureDebut ? next.heureDebut.toISOString().slice(0, 5) : null,
+          heure: next.heureDebut ? timeValueToHm(next.heureDebut) : null,
           groupeNom: next.groupe.nom,
         }
       : null,

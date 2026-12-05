@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendEmail, monitorAlertEmail } from "@/lib/email";
 import { getMonitorConfig } from "@/lib/settings";
+import { startOfDayInstant } from "@/lib/timezone";
 
 export type MonitorScope = "server" | "database" | "resources";
 export type MonitorLevel = "ok" | "warning" | "error";
@@ -316,8 +317,8 @@ export async function getMonitorSummary(historyLimit = 50) {
     prisma.monitorCheck.findMany({ orderBy: { checkedAt: "desc" }, take: historyLimit }),
     prisma.monitorCheck.count({ where: { status: "ok", checkedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }),
     prisma.monitorCheck.count({ where: { checkedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }),
-    prisma.systemLog.count({ where: { createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) }, OR: [{ action: { startsWith: "error" } }, { action: "monitor_failed" }] } }),
-    prisma.monitorCheck.count({ where: { checkedAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) } } }),
+    prisma.systemLog.count({ where: { createdAt: { gte: startOfDayInstant() }, OR: [{ action: { startsWith: "error" } }, { action: "monitor_failed" }] } }),
+    prisma.monitorCheck.count({ where: { checkedAt: { gte: startOfDayInstant() } } }),
     prisma.systemLog.count({ where: { action: "monitor_alert", createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } } }),
   ]);
 

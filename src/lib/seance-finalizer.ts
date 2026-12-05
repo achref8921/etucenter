@@ -1,11 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import {
+  appNow,
+  dateKey,
+  dayValue,
+  endOfDayInstant,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 
 const ACTIVE_STATUSES = ["planifiee", "en_cours"] as const;
 
-export async function finalizePassedSeances(centerId?: string, now: Date = new Date()): Promise<number> {
-  const dateStr = now.toISOString().split("T")[0];
-  const dayStart = new Date(`${dateStr}T00:00:00`);
+export async function finalizePassedSeances(
+  centerId?: string,
+  now: Date = appNow()
+): Promise<number> {
+  const todayKey = dateKey(now);
+  // `Seance.date` est un `@db.Date` (minuit UTC) : on utilise la valeur du
+  // jour calendaire du fuseau du centre.
+  const dayStart = dayValue(now);
 
   const whereBase: any = {
     statut: { in: [...ACTIVE_STATUSES] },
@@ -25,7 +37,9 @@ export async function finalizePassedSeances(centerId?: string, now: Date = new D
   const toFinalize: string[] = [];
   for (const s of todaySeances) {
     const t = s.heureFin || s.heureDebut;
-    const end = new Date(`${dateStr}T${t ? t.toISOString().split("T")[1] : "23:59:59"}`);
+    const end = t
+      ? zonedDateTimeFromParts(todayKey, t.toISOString().split("T")[1])
+      : endOfDayInstant(now);
     if (now > end) toFinalize.push(s.id);
   }
 

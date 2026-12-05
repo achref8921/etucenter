@@ -3,6 +3,7 @@ import { requireActiveCenter, ADMIN_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { round2 } from "@/lib/teacher-finance";
 import { getAdminDashboardMonthData, getReversePendingCenterParts } from "@/lib/admin-dashboard-data";
+import { getCenterMiscHistory, getCenterMiscForMonth } from "@/lib/center-finance";
 import {
   APP_TIMEZONE,
   appNow,
@@ -61,7 +62,31 @@ export async function GET(request: NextRequest) {
     const totalBenefice = dashboardData.totalCenterBenefit;
     const totalSalaire = totalRecu - dashboardData.netCenterEarnings;
 
-    const monthlyHistory = await computeMonthlyHistory(centreId, now);
+    const [misc, miscHistory, monthlyHistory] = await Promise.all([
+      getCenterMiscForMonth(centreId, selectedMonth),
+      getCenterMiscHistory(centreId, 12, now),
+      computeMonthlyHistory(centreId, now),
+    ]);
+
+    const totalExpenses = misc.expensesTotal;
+    const totalDirectRevenue = misc.revenuesTotal;
+    // Bénéfice net = bénéfice centre (séances + règlements)
+    //               + revenus directs (ex. contribution d'un prof)
+    //               − dépenses opérationnelles
+    const netProfit = round2(totalBenefice + totalDirectRevenue - totalExpenses);
+
+    const miscByMonth = new Map(miscHistory.map((m) => [m.month, m]));
+    const historyWithMisc = monthlyHistory.map((h) => {
+      const m = miscByMonth.get(h.month);
+      const expenses = m?.expenses ?? 0;
+      const revenues = m?.revenues ?? 0;
+      return {
+        ...h,
+        expenses,
+        revenues,
+        netProfit: round2(h.totalBenefice + revenues - expenses),
+      };
+    });
 
     return NextResponse.json({
       selectedMonth,
@@ -69,10 +94,14 @@ export async function GET(request: NextRequest) {
       totalRecu,
       totalBenefice,
       totalSalaire,
+      totalExpenses,
+      totalDirectRevenue,
+      netProfit,
+      miscEntries: misc.entries,
       reverseSettledRevenue: dashboardData.reverseSettledRevenue,
       reversePendingBalance: dashboardData.reversePendingBalance,
       reversePendingProfs,
-      monthlyHistory,
+      monthlyHistory: historyWithMisc,
       monthPaiements,
     });
   } catch (error) {

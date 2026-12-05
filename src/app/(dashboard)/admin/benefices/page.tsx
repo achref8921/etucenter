@@ -18,9 +18,12 @@ import {
   Banknote,
   CheckCircle2,
   ChevronDown,
+  TrendingDown,
+  Receipt,
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MonthSelector } from "@/components/month-selector";
+import MiscFinancePanel from "@/components/admin/misc-finance-panel";
 
 const BeneficesBarChart = dynamic(() => import("@/components/charts/benefices-bar-chart"), { ssr: false });
 
@@ -50,6 +53,9 @@ interface MonthlyPoint {
   totalBenefice: number;
   totalRecu: number;
   totalSalaire: number;
+  expenses?: number;
+  revenues?: number;
+  netProfit?: number;
 }
 
 interface PaiementRow {
@@ -84,6 +90,9 @@ interface BeneficesData {
   totalBenefice: number;
   totalSalaire: number;
   totalUnpaid: number;
+  totalExpenses: number;
+  totalDirectRevenue: number;
+  netProfit: number;
   reverseSettledRevenue: number;
   reversePendingBalance: number;
   reversePendingProfs: PendingProfDetail[];
@@ -278,6 +287,8 @@ export default function AdminBeneficesPage() {
     Revenus: h.totalRecu,
     Bénéfices: h.totalBenefice,
     Salaires: h.totalSalaire,
+    Dépenses: h.expenses ?? 0,
+    "Bénéfice net": h.netProfit ?? h.totalBenefice,
   })) || [];
 
   if (loading) {
@@ -368,6 +379,58 @@ export default function AdminBeneficesPage() {
           </div>
         </div>
       )}
+
+      {beneficesData && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-all duration-300 hover:shadow-[var(--shadow-md)]">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--foreground-faint)]">
+                  Revenus directs (profs)
+                </p>
+                <p className="mt-2 text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {formatCurrency(beneficesData.totalDirectRevenue ?? 0)}
+                </p>
+              </div>
+              <Receipt className="h-5 w-5 text-[var(--foreground-faint)]" />
+            </div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-all duration-300 hover:shadow-[var(--shadow-md)]">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--foreground-faint)]">
+                  Dépenses du mois
+                </p>
+                <p className="mt-2 text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
+                  {formatCurrency(beneficesData.totalExpenses ?? 0)}
+                </p>
+              </div>
+              <TrendingDown className="h-5 w-5 text-[var(--foreground-faint)]" />
+            </div>
+          </div>
+          <div className="rounded-[20px] border-2 border-teal-200 bg-teal-50/60 p-5 shadow-[var(--shadow-card)] transition-all duration-300 hover:shadow-[var(--shadow-md)] dark:border-teal-700/40 dark:bg-teal-900/10">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                  Bénéfice net
+                </p>
+                <p className="mt-2 text-xl font-bold tabular-nums text-teal-700 dark:text-teal-300">
+                  {formatCurrency(beneficesData.netProfit ?? 0)}
+                </p>
+                <p className="mt-1 text-[11px] text-[var(--foreground-faint)]">
+                  Bénéfice + revenus directs − dépenses
+                </p>
+              </div>
+              <TrendingUp className="h-5 w-5 text-teal-600/70 dark:text-teal-400/70" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <MiscFinancePanel
+        month={selectedMonth}
+        onChanged={() => fetchBenefices(selectedMonth)}
+      />
 
       {beneficesData && beneficesData.totalUnpaid > 0 && (
         <div className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-all duration-300 hover:shadow-[var(--shadow-md)]">

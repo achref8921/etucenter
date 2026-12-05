@@ -6,6 +6,7 @@ import {
   getTeacherProfit,
   monthRange,
 } from "@/lib/teacher-finance";
+import { dayValue } from "@/lib/timezone";
 
 export interface ProfDashboardGroup {
   id: string;
@@ -113,9 +114,9 @@ export async function getProfUpcomingSeances(
     orderBy: { date: "desc" },
   });
 
-  const now = new Date();
+  const today = dayValue(new Date());
   return seances
-    .filter((seance) => new Date(seance.date) >= now && seance.statut !== "annulee")
+    .filter((seance) => dayValue(seance.date) >= today && seance.statut !== "annulee")
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .slice(0, limit)
     .reverse()

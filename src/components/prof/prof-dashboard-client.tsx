@@ -15,6 +15,12 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import {
+  appNow,
+  monthKey,
+  startOfDayInstant,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 import { MetricCard } from "@/components/ui";
 import type {
   ProfDashboardSeance,
@@ -47,8 +53,8 @@ const MONTH_NAMES = [
 ];
 
 const monthLabel = () => {
-  const d = new Date();
-  return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+  const key = monthKey(appNow());
+  return `${MONTH_NAMES[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
 };
 
 export default function ProfDashboardClient({
@@ -57,19 +63,24 @@ export default function ProfDashboardClient({
   upcomingSeances,
 }: ProfDashboardProps) {
   const router = useRouter();
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => appNow());
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 30000);
+    const interval = setInterval(() => setNow(appNow()), 30000);
     return () => clearInterval(interval);
   }, []);
 
   const sessionTiming = (s: ProfDashboardSeance): { label: string; live: boolean } | null => {
-    const start = new Date(s.date);
+    const dateStr = s.date.slice(0, 10);
+    const start = s.heureDebut
+      ? zonedDateTimeFromParts(dateStr, s.heureDebut.split("T")[1] ?? "00:00:00")
+      : startOfDayInstant(new Date(`${dateStr}T12:00:00Z`));
     if (s.statut === "annulee") return null;
     if (s.statut === "en_cours") return { label: "En cours", live: true };
     if (start <= now) {
-      const end = s.heureFin ? new Date(s.heureFin) : null;
+      const end = s.heureFin
+        ? zonedDateTimeFromParts(dateStr, s.heureFin.split("T")[1] ?? "23:59:59")
+        : null;
       if (end && now < end) return { label: "En cours", live: true };
       return null;
     }

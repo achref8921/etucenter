@@ -5,22 +5,16 @@ import { logger } from "@/lib/logger";
 import { seanceSchema } from "@/lib/validations";
 import { sendPushToUsers } from "@/lib/push";
 import { clientNowFromOffset } from "@/lib/utils";
+import { formatDate as formatDateTz, parseHmToTimeValue, timeValueToHm } from "@/lib/timezone";
 import { finalizePassedSeances } from "@/lib/seance-finalizer";
 
 function formatDateFr(date: Date): string {
-  return new Date(date).toLocaleDateString("fr-TN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return formatDateTz(date);
 }
 
 function formatTimeFr(time: Date | null): string | null {
   if (!time) return null;
-  return new Date(time).toLocaleTimeString("fr-TN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return timeValueToHm(time);
 }
 
 async function notifyGroupeStudents(
@@ -76,10 +70,10 @@ export async function GET(request: NextRequest) {
     if (dateFrom || dateTo) {
       dateFilter.date = {};
       if (dateFrom) {
-        dateFilter.date.gte = new Date(dateFrom);
+        dateFilter.date.gte = new Date(`${dateFrom}T00:00:00.000Z`);
       }
       if (dateTo) {
-        dateFilter.date.lte = new Date(dateTo);
+        dateFilter.date.lte = new Date(`${dateTo}T23:59:59.999Z`);
       }
     }
 
@@ -127,6 +121,12 @@ export async function POST(request: NextRequest) {
     if (!groupe) {
       return NextResponse.json({ error: "Groupe non trouvé" }, { status: 404 });
     }
+    if (groupe.statut === "archive") {
+      return NextResponse.json(
+        { error: "Ce groupe est archivé : impossible d'y créer une séance" },
+        { status: 400 }
+      );
+    }
 
     if (groupe.profId !== (session.user as any).id) {
       return NextResponse.json({ error: "Vous n'êtes pas le prof de ce groupe" }, { status: 403 });
@@ -135,9 +135,9 @@ export async function POST(request: NextRequest) {
     const seance = await prisma.seance.create({
       data: {
         groupeId,
-        date: new Date(date),
-        heureDebut: heureDebut ? new Date(heureDebut) : null,
-        heureFin: heureFin ? new Date(heureFin) : null,
+        date: new Date(`${date}T00:00:00.000Z`),
+        heureDebut: parseHmToTimeValue(heureDebut),
+        heureFin: parseHmToTimeValue(heureFin),
         notes: notes ?? null,
         prixParSeance: groupe.prixParSeance ?? null,
       },

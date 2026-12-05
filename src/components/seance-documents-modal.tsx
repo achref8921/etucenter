@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDateTime as formatDateTimeTz } from "@/lib/timezone";
 import {
   Download,
   Eye,
@@ -51,13 +52,7 @@ function formatBytes(bytes: number): string {
 
 function formatDateTime(value: string): string {
   try {
-    return new Date(value).toLocaleString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDateTimeTz(value);
   } catch {
     return value;
   }

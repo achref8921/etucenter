@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { formatDateTime } from "@/lib/timezone";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "smtp.gmail.com",
@@ -133,7 +134,7 @@ export function monitorAlertEmail(subject: string, failures: { type: string; sta
             </thead>
             <tbody>${rows}</tbody>
           </table>
-          <p style="color: #94a3b8; font-size: 13px;">Horodatage : ${new Date().toLocaleString("fr-FR")}</p>
+          <p style="color: #94a3b8; font-size: 13px;">Horodatage : ${formatDateTime(new Date())}</p>
         `}
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
         <p style="color: #94a3b8; font-size: 12px; text-align: center;">

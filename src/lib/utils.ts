@@ -1,25 +1,29 @@
 import { type ClassValue, clsx } from "clsx";
+import {
+  APP_TIMEZONE,
+  appNow,
+  dateKey,
+  dayValue,
+  endOfDayInstant,
+  formatDate as formatDateTz,
+  formatDateTime as formatDateTimeTz,
+  startOfDayInstant,
+  timeValueToHm,
+  todayKey,
+} from "./timezone";
+
+export { APP_TIMEZONE };
 
 export function cn(...inputs: ClassValue[]) {
   return clsx(inputs);
 }
 
 export function formatDate(date: Date | string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(new Date(date));
+  return formatDateTz(date);
 }
 
 export function formatDateTime(date: Date | string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(date));
+  return formatDateTimeTz(date);
 }
 
 export function formatCurrency(amount: number): string {
@@ -29,19 +33,14 @@ export function formatCurrency(amount: number): string {
   }).format(amount) + " DT";
 }
 
+/**
+ * Heure d'un champ `@db.Time` (stocké comme une date UTC dont seules les
+ * heures/minutes portent le sens métier).
+ */
 export function formatTime(time: Date | string | null): string {
   if (!time) return "";
-  const d = new Date(time);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return timeValueToHm(time);
 }
-
-/**
- * Fuseau horaire de référence pour les dates « métier » (celles du centre).
- * Le serveur peut tourner en UTC : sans fuseau explicite, une séance datée
- * « aujourd'hui » serait refusée après minuit, ou une séance de demain
- * acceptée avant minuit. Surchargeable via `NEXT_PUBLIC_APP_TIMEZONE`.
- */
-export const APP_TIMEZONE = process.env.NEXT_PUBLIC_APP_TIMEZONE || "Africa/Tunis";
 
 /**
  * Date du jour au format `YYYY-MM-DD` dans le fuseau de référence,
@@ -49,17 +48,10 @@ export const APP_TIMEZONE = process.env.NEXT_PUBLIC_APP_TIMEZONE || "Africa/Tuni
  * lexicographiquement.
  */
 export function todayDateInputValue(
-  now: Date = new Date(),
+  now: Date = appNow(),
   timeZone: string = APP_TIMEZONE
 ): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const value = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}`;
+  return dateKey(now, timeZone);
 }
 
 /**
@@ -69,27 +61,45 @@ export function todayDateInputValue(
 export const RATTRAPAGE_DATE_FUTURE_MESSAGE =
   "Une séance passée ne peut pas être datée dans le futur";
 
+/**
+ * Autorise le pointage depuis le jour de la séance jusqu'à 7 jours après.
+ * Les bornes sont calculées dans le fuseau du centre, indépendamment de
+ * l'horloge/fuseau de l'appareil.
+ */
 export function canModifyAttendance(
   seanceDate: Date | string,
   _heureDebut?: Date | string | null,
   _heureFin?: Date | string | null,
-  now: Date = new Date()
+  now: Date = appNow()
 ): boolean {
-  const dateStr = typeof seanceDate === "string" ? seanceDate.split("T")[0] : seanceDate.toISOString().split("T")[0];
-
-  const dayStart = new Date(`${dateStr}T00:00:00`);
-  const dayEnd = new Date(`${dateStr}T23:59:59`);
-
-  // Attendance can be recorded/modified from the seance day until 7 days after it.
-  const windowEnd = new Date(dayEnd.getTime() + 7 * 24 * 60 * 60 * 1000);
-
+  const key =
+    typeof seanceDate === "string"
+      ? dateKey(new Date(seanceDate))
+      : dateKey(seanceDate);
+  const dayStart = startOfDayInstant(dayValue(new Date(`${key}T00:00:00Z`)));
+  const windowEnd = new Date(
+    endOfDayInstant(dayValue(new Date(`${key}T00:00:00Z`))).getTime() +
+      7 * 24 * 60 * 60 * 1000
+  );
   return now >= dayStart && now <= windowEnd;
 }
 
-export function clientNowFromOffset(offsetMinutes?: number | null): Date {
-  const offset =
-    typeof offsetMinutes === "number" && Number.isFinite(offsetMinutes) ? offsetMinutes : 0;
-  return new Date(Date.now() - offset * 60 * 1000);
+/**
+ * Conservé pour compatibilité : l'heure du serveur fait foi, le décalage
+ * fourni par le navigateur n'est plus utilisé.
+ */
+export function clientNowFromOffset(_offsetMinutes?: number | null): Date {
+  return appNow();
+}
+
+/** Clé de jour `YYYY-MM-DD` dans le fuseau du centre. */
+export function dateKeyOf(date: Date | string = new Date()): string {
+  return dateKey(new Date(date));
+}
+
+/** Clé de jour d'aujourd'hui dans le fuseau du centre. */
+export function todayKeyValue(): string {
+  return todayKey();
 }
 
 export function generateRandomCode(): string {
@@ -138,7 +148,7 @@ export function sanitizeImageValue(value: string | null | undefined): string | n
 }
 
 export function isValidImageDataUrl(value: string | null | undefined): boolean {
-  if (!value || typeof value !== "string") return false;
+  if (!value) return false;
   const trimmed = value.trim();
   if (trimmed.length > MAX_IMAGE_DATA_URL_LENGTH) return false;
   return /^data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed);

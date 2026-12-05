@@ -16,6 +16,8 @@ interface ChartRow {
   Revenus: number;
   Bénéfices: number;
   Salaires: number;
+  Dépenses: number;
+  "Bénéfice net": number;
 }
 
 export default function BeneficesBarChart({
@@ -53,6 +55,8 @@ export default function BeneficesBarChart({
         <Bar dataKey="Revenus" fill="#2563eb" radius={[4, 4, 0, 0]} />
         <Bar dataKey="Bénéfices" fill="#22c55e" radius={[4, 4, 0, 0]} />
         <Bar dataKey="Salaires" fill="#a855f7" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="Dépenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="Bénéfice net" fill="#0d9488" radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

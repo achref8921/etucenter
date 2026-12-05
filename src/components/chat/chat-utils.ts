@@ -1,4 +1,14 @@
 import type { ChatRole, ChatUser } from "@/types/chat";
+import {
+  APP_TIMEZONE,
+  addDaysToKey,
+  appNow,
+  dateKey,
+  formatDate as formatDateTz,
+  formatTime as formatTimeTz,
+  todayKey,
+  zonedParts,
+} from "@/lib/timezone";
 
 export const ROLE_LABELS: Record<ChatRole, string> = {
   admin: "Administration",
@@ -30,13 +40,13 @@ export function isOnline(lastSeenAt: string | null | undefined): boolean {
   if (!lastSeenAt) return false;
   const time = new Date(lastSeenAt).getTime();
   if (Number.isNaN(time)) return false;
-  return Date.now() - time < 2 * 60 * 1000;
+  return appNow().getTime() - time < 2 * 60 * 1000;
 }
 
 export function lastSeenLabel(lastSeenAt: string | null | undefined): string {
   if (!lastSeenAt) return "Hors ligne";
   if (isOnline(lastSeenAt)) return "En ligne";
-  const diff = Date.now() - new Date(lastSeenAt).getTime();
+  const diff = appNow().getTime() - new Date(lastSeenAt).getTime();
   if (Number.isNaN(diff) || diff < 0) return "Hors ligne";
   const minutes = Math.floor(diff / 60000);
   if (minutes < 60) return `Vu il y a ${Math.max(1, minutes)} min`;
@@ -45,69 +55,73 @@ export function lastSeenLabel(lastSeenAt: string | null | undefined): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return "Vu hier";
   if (days < 7) return `Vu il y a ${days} j`;
-  return `Vu le ${new Date(lastSeenAt).toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  })}`;
-}
-
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return `Vu le ${formatDateTz(lastSeenAt)}`;
 }
 
 export function isSameDay(first: string | Date, second: string | Date): boolean {
   const a = first instanceof Date ? first : new Date(first);
   const b = second instanceof Date ? second : new Date(second);
-  return startOfDay(a) === startOfDay(b);
+  return dateKey(a) === dateKey(b);
 }
 
 export function formatMessageTime(value: string | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return formatTimeTz(value instanceof Date ? value : new Date(value));
 }
 
 export function formatListTime(value: string | Date): string {
   const date = value instanceof Date ? value : new Date(value);
-  const now = new Date();
-  if (isSameDay(date, now)) return formatMessageTime(date);
+  const now = appNow();
+  const today = todayKey();
+  const key = dateKey(date);
 
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (isSameDay(date, yesterday)) return "Hier";
+  if (key === today) return formatMessageTime(date);
+  if (key === addDaysToKey(today, -1)) return "Hier";
 
-  const diffDays = Math.floor((startOfDay(now) - startOfDay(date)) / 86400000);
+  const diffDays = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${key}T00:00:00Z`)) / 86400000
+  );
   if (diffDays > 1 && diffDays < 7) {
-    return date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "");
+    return new Intl.DateTimeFormat("fr-FR", {
+      weekday: "short",
+      timeZone: APP_TIMEZONE,
+    })
+      .format(date)
+      .replace(".", "");
   }
-  if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+  if (zonedParts(date).year === zonedParts(now).year) {
+    return new Intl.DateTimeFormat("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: APP_TIMEZONE,
+    }).format(date);
   }
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-  });
+  return formatDateTz(date);
 }
 
 export function formatDayLabel(value: string | Date): string {
   const date = value instanceof Date ? value : new Date(value);
-  const now = new Date();
-  if (isSameDay(date, now)) return "Aujourd'hui";
+  const now = appNow();
+  const today = todayKey();
+  const key = dateKey(date);
 
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (isSameDay(date, yesterday)) return "Hier";
+  if (key === today) return "Aujourd'hui";
+  if (key === addDaysToKey(today, -1)) return "Hier";
 
-  const diffDays = Math.floor((startOfDay(now) - startOfDay(date)) / 86400000);
+  const diffDays = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${key}T00:00:00Z`)) / 86400000
+  );
   if (diffDays > 1 && diffDays < 7) {
-    return date.toLocaleDateString("fr-FR", { weekday: "long" });
+    return new Intl.DateTimeFormat("fr-FR", {
+      weekday: "long",
+      timeZone: APP_TIMEZONE,
+    }).format(date);
   }
-  return date.toLocaleDateString("fr-FR", {
+  return new Intl.DateTimeFormat("fr-FR", {
     day: "numeric",
     month: "long",
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  });
+    year: zonedParts(date).year === zonedParts(now).year ? undefined : "numeric",
+    timeZone: APP_TIMEZONE,
+  }).format(date);
 }
 
 export function previewText(content: string): string {

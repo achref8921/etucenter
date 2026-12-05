@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Maximize2, Minus, Plus, ShieldAlert, X } from "lucide-react";
+import { appNow, formatDateTime } from "@/lib/timezone";
 
 /**
  * Visualiseur protégé des supports côté élève.
@@ -135,9 +136,7 @@ export default function ProtectedDocumentViewer({
   // ---- Identité + horodatage du filigrane (traçabilité des captures) ----
   useEffect(() => {
     let alive = true;
-    setStamp(
-      new Date().toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
-    );
+    setStamp(formatDateTime(appNow()));
     fetch("/api/auth/session")
       .then((r) => r.json())
       .then((body) => {

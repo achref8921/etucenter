@@ -3,6 +3,16 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import {
+  addDaysToDayValue,
+  appNow,
+  dayValue,
+  endOfDayInstant,
+  startOfDayInstant,
+  startOfMonthInstant,
+  zonedParts,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 
 export const SUPER_ADMIN_ROLES = ["super_admin"];
 
@@ -27,36 +37,34 @@ export function resolveRange(
   fromRaw: string | null,
   toRaw: string | null
 ): { from: Date; to: Date; previousFrom: Date } {
-  const now = new Date();
-  const to = new Date(now);
-  to.setHours(23, 59, 59, 999);
-
-  const from = new Date(now);
+  const now = appNow();
+  const to = endOfDayInstant(now);
 
   if (range === "custom" && fromRaw && toRaw) {
-    const customFrom = new Date(`${fromRaw}T00:00:00`);
-    const customTo = new Date(`${toRaw}T23:59:59`);
+    const customFrom = zonedDateTimeFromParts(fromRaw, "00:00:00");
+    const customTo = endOfDayInstant(zonedDateTimeFromParts(toRaw, "12:00:00"));
     if (!Number.isNaN(customFrom.getTime()) && !Number.isNaN(customTo.getTime())) {
       return { from: customFrom, to: customTo, previousFrom: customFrom };
     }
   }
 
+  const today = dayValue(now);
+  let from: Date;
   switch (range) {
     case "today":
-      from.setHours(0, 0, 0, 0);
+      from = startOfDayInstant(now);
       break;
     case "30d":
-      from.setDate(from.getDate() - 29);
-      from.setHours(0, 0, 0, 0);
+      from = startOfDayInstant(addDaysToDayValue(today, -29));
       break;
-    case "3m":
-      from.setMonth(from.getMonth() - 3);
-      from.setHours(0, 0, 0, 0);
+    case "3m": {
+      const p = zonedParts(now);
+      from = startOfMonthInstant(new Date(Date.UTC(p.year, p.month - 1 - 3, 15)));
       break;
+    }
     case "7d":
     default:
-      from.setDate(from.getDate() - 6);
-      from.setHours(0, 0, 0, 0);
+      from = startOfDayInstant(addDaysToDayValue(today, -6));
       break;
   }
 
@@ -124,12 +132,9 @@ export async function getUsageOverview(params: {
 }): Promise<UsageOverview> {
   const { from, to, previousFrom, centerFilter } = params;
 
-  const startToday = new Date();
-  startToday.setHours(0, 0, 0, 0);
-  const start7d = new Date(startToday);
-  start7d.setDate(start7d.getDate() - 6);
-  const start30d = new Date(startToday);
-  start30d.setDate(start30d.getDate() - 29);
+  const startToday = startOfDayInstant(appNow());
+  const start7d = startOfDayInstant(addDaysToDayValue(dayValue(new Date()), -6));
+  const start30d = startOfDayInstant(addDaysToDayValue(dayValue(new Date()), -29));
 
   const [
     activeToday,

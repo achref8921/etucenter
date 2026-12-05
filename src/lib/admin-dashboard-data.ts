@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { DEFAULT_CENTER_SHARE, getTeacherDashboardFinance, round2 } from "./teacher-finance";
+import { dayValue, zonedTimeToUtc } from "./timezone";
 
 export interface DashboardMonthData {
   selectedMonth: string;
@@ -30,8 +31,14 @@ export async function getAdminDashboardMonthData(
   const [yearStr, monthStr] = month.split("-");
   const year = parseInt(yearStr);
   const monthNum = parseInt(monthStr);
-  const startDate = new Date(year, monthNum - 1, 1);
-  const endDate = new Date(year, monthNum, 0, 23, 59, 59);
+  // Bornes réelles du mois dans le fuseau du centre (les paiements sont des
+  // horodatages) : évite d'exclure le 1er entre 00:00 et 01:00 heure locale.
+  const startDate = zonedTimeToUtc(year, monthNum, 1, 0, 0, 0);
+  const nextMonth =
+    monthNum === 12
+      ? zonedTimeToUtc(year + 1, 1, 1, 0, 0, 0)
+      : zonedTimeToUtc(year, monthNum + 1, 1, 0, 0, 0);
+  const endDate = new Date(nextMonth.getTime() - 1);
 
   const profs = await prisma.utilisateur.findMany({
     where: { role: "prof", centerId, deletedAt: null, ghost: false },
@@ -149,7 +156,21 @@ export async function getAdminDashboardMonthData(
         FROM presences pr
         JOIN seances s ON pr.seance_id = s.id
         JOIN groupes g ON s.groupe_id = g.id
-        LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+        LEFT JOIN LATERAL (
+          SELECT i2.forfait_montant, i2.forfait_seances
+          FROM inscriptions i2
+          WHERE i2.eleve_id = pr.eleve_id
+            AND i2.groupe_id = g.id
+            AND (
+              i2.statut = 'actif'
+              OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+            )
+          ORDER BY
+            CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+            CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+            i2.date_debut DESC NULLS LAST
+          LIMIT 1
+        ) i ON TRUE
         WHERE pr.statut = 'present' AND s.statut <> 'annulee' AND g.center_id = $1::uuid
         GROUP BY pr.eleve_id, s.groupe_id
       ) due
@@ -260,7 +281,21 @@ export async function getUnpaidStudents(centerId: string): Promise<UnpaidStudent
       FROM presences pr
       JOIN seances s ON pr.seance_id = s.id
       JOIN groupes g ON s.groupe_id = g.id
-      LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+      LEFT JOIN LATERAL (
+        SELECT i2.forfait_montant, i2.forfait_seances
+        FROM inscriptions i2
+        WHERE i2.eleve_id = pr.eleve_id
+          AND i2.groupe_id = g.id
+          AND (
+            i2.statut = 'actif'
+            OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+          )
+        ORDER BY
+          CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+          CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+          i2.date_debut DESC NULLS LAST
+        LIMIT 1
+      ) i ON TRUE
       WHERE pr.statut = 'present' AND s.statut <> 'annulee' AND g.center_id = $1::uuid
       GROUP BY pr.eleve_id, s.groupe_id
     ),
@@ -398,14 +433,13 @@ export interface TodaySeance {
 }
 
 export async function getAdminTodaySeances(centerId: string): Promise<TodaySeance[]> {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date();
-  end.setHours(23, 59, 59, 999);
+  // `Seance.date` est un `@db.Date` : on le compare au jour calendaire du
+  // fuseau du centre, quel que soit le fuseau du serveur.
+  const today = dayValue(new Date());
 
   const seances = await prisma.seance.findMany({
     where: {
-      date: { gte: start, lte: end },
+      date: today,
       groupe: { centerId },
       statut: { not: "annulee" },
     },

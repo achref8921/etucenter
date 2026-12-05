@@ -44,11 +44,17 @@ export default function SessionGuard() {
         }
       } catch {}
     };
-    const onFocus = () => check();
-    const onVis = () => { if (document.visibilityState === "visible") check(); };
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") void check();
+    };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
-    const interval = setInterval(check, 15000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") void check();
+    }, 60000);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);

@@ -2,6 +2,14 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { round2, reverseTeacherEarningsForReference } from "@/lib/teacher-finance";
+import {
+  appNow,
+  dayValue,
+  formatDate as formatDateFr,
+  parseHmToTimeValue,
+  timeOfDayValue,
+  yearValue,
+} from "@/lib/timezone";
 
 export const STUDENT_CREATABLE_TYPES = ["PREPAYMENT", "ADJUSTMENT"] as const;
 
@@ -54,9 +62,9 @@ export async function generateStudentReceiptNumber(
   date: Date,
   db: DbClient = prisma
 ): Promise<string> {
-  const year = date.getFullYear();
-  const start = new Date(year, 0, 1);
-  const end = new Date(year + 1, 0, 1);
+  const year = yearValue(date);
+  const start = new Date(Date.UTC(year, 0, 1));
+  const end = new Date(Date.UTC(year + 1, 0, 1));
   const count = await db.studentTransaction.count({
     where: { centerId, type: "PREPAYMENT", date: { gte: start, lt: end } },
   });
@@ -95,15 +103,7 @@ export async function getStudentNetBalance(centerId: string, eleveId: string): P
 }
 
 function parseTime(value?: string | null): Date | null {
-  if (!value) return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
-  return d;
+  return parseHmToTimeValue(value);
 }
 
 export interface CreateStudentTransactionInput {
@@ -143,14 +143,15 @@ export async function createStudentTransaction(
     if (existing) return existing;
   }
 
-  const date = input.date ?? new Date();
+  const reference = input.date ?? appNow();
+  const date = dayValue(reference);
   const signedAmount = studentSignedAmountFor(input.type, input.amount, input.credit);
   const isPrepayment = input.type === "PREPAYMENT";
   const receiptNumber = isPrepayment
     ? await generateStudentReceiptNumber(input.centerId, date, db)
     : null;
 
-  const time = parseTime(input.time) ?? new Date();
+  const time = parseTime(input.time) ?? timeOfDayValue(reference);
   const description =
     input.description?.trim() ||
     (isPrepayment ? "Paiement anticipé (crédit)" : "Ajustement manuel du solde");
@@ -289,10 +290,27 @@ export async function consumeCourseAttendance(
   if (attendance.statut !== "present") return null;
   if (seance.statut === "annulee") return null;
 
-  const activeInscription = await db.inscription.findFirst({
-    where: { eleveId, groupeId: groupe.id, statut: "actif" },
+  // Réorganisation de groupe : la période d'inscription d'origine est fermée
+  // (dateFin renseignée) au moment du déplacement. Pour une séance passée, il
+  // faut donc retrouver la période qui COUVRE la date de la séance, sinon la
+  // consommation serait perdue ou re-tarifée au prix du groupe. La période
+  // ouverte reste prioritaire pour les séances à venir.
+  const coveringInscription = await db.inscription.findFirst({
+    where: {
+      eleveId,
+      groupeId: groupe.id,
+      dateDebut: { lte: seance.date },
+      dateFin: { gte: seance.date },
+    },
+    orderBy: { dateDebut: "desc" },
     select: { id: true, forfaitMontant: true, forfaitSeances: true },
   });
+  const activeInscription =
+    coveringInscription ??
+    (await db.inscription.findFirst({
+      where: { eleveId, groupeId: groupe.id, statut: "actif" },
+      select: { id: true, forfaitMontant: true, forfaitSeances: true },
+    }));
   if (!activeInscription) return null;
 
   let price: number;
@@ -334,7 +352,7 @@ export async function consumeCourseAttendance(
         data: {
           amount,
           signedAmount: round2(-amount),
-          notes: `Séance du ${date.toLocaleDateString("fr-FR")}`,
+          notes: `Séance du ${formatDateFr(date)}`,
         },
         include: { eleve: { select: ELEVE_SELECT } },
       });
@@ -376,10 +394,10 @@ export async function consumeCourseAttendance(
         signedAmount: round2(-amount),
         description,
         date,
-        time: seance.heureDebut ?? new Date(),
+        time: seance.heureDebut ?? timeOfDayValue(appNow()),
         reference: attendanceId,
         attendanceId,
-        notes: `Séance du ${date.toLocaleDateString("fr-FR")}`,
+        notes: `Séance du ${formatDateFr(date)}`,
         createdBy: actorId ?? null,
       },
       include: { eleve: { select: ELEVE_SELECT } },
@@ -466,8 +484,8 @@ export async function reverseCourseAttendance(
       amount: Math.abs(Number(consumption.signedAmount)),
       signedAmount: round2(-Number(consumption.signedAmount)),
       description: "Annulation de la consommation de cours",
-      date: now,
-      time: now,
+      date: dayValue(now),
+      time: timeOfDayValue(now),
       reference: consumption.reference ?? null,
       notes: "Présence annulée",
       createdBy: actorId ?? null,
@@ -530,8 +548,8 @@ export async function reverseStudentTransaction(input: ReverseStudentTransaction
           original.description.trim()
             ? `Annulation de : ${original.description}`
             : "Transaction annulée",
-        date: now,
-        time: now,
+        date: dayValue(now),
+        time: timeOfDayValue(now),
         reference: original.reference ?? null,
         notes: input.reason.trim() || "Transaction annulée",
         createdBy: input.actorId ?? null,

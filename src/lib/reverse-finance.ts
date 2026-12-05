@@ -4,6 +4,14 @@ import { logger } from "@/lib/logger";
 import { computePaymentSplit, round2 } from "@/lib/teacher-finance";
 import { createStudentTransaction } from "@/lib/student-finance";
 import { sendPushToUser, sendPushToUsers } from "@/lib/push";
+import {
+  appNow,
+  dateKey,
+  dayValue,
+  formatTime,
+  timeOfDayValue,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 
 export const REVERSE_COLLECTION_TYPE = "REVERSE_COLLECTION" as const;
 export const CENTER_SETTLEMENT_TYPE = "CENTER_SETTLEMENT" as const;
@@ -71,6 +79,10 @@ export interface CollectReversePaymentInput {
 
 export async function collectReversePayment(input: CollectReversePaymentInput) {
   const { centerId, profId, studentId, groupeId, amount, date = new Date(), notes, createdBy } = input;
+  const now = appNow();
+  const paidAt = zonedDateTimeFromParts(dateKey(date), formatTime(now));
+  const dayDate = dayValue(paidAt);
+  const dayTime = timeOfDayValue(paidAt);
 
   const [prof, groupe] = await Promise.all([
     prisma.utilisateur.findUnique({
@@ -181,7 +193,7 @@ export async function collectReversePayment(input: CollectReversePaymentInput) {
         eleveId: studentId,
         groupeId: groupe.id,
         montant: new Prisma.Decimal(gross),
-        datePaiement: date,
+        datePaiement: paidAt,
         methodePaiement: "especes",
         notes: [notes?.trim().slice(0, 500), "Encaissé par le professeur"]
           .filter(Boolean)
@@ -206,7 +218,7 @@ export async function collectReversePayment(input: CollectReversePaymentInput) {
         notes: notes?.trim().slice(0, 500) ?? null,
         idempotencyKey: `paiement:${paiement.id}`,
         createdBy: createdBy ?? null,
-        date,
+        date: paidAt,
       },
       tx
     );
@@ -223,8 +235,8 @@ export async function collectReversePayment(input: CollectReversePaymentInput) {
         amount: new Prisma.Decimal(netAmount),
         signedAmount: new Prisma.Decimal(netAmount),
         description: `Part du prof — encaissement de ${student.prenom} ${student.nom} pour le groupe "${groupe.nom}"`,
-        date,
-        time: date,
+        date: dayDate,
+        time: dayTime,
         reference: `paiement:${paiement.id}`,
         notes: notes?.trim().slice(0, 500) ?? null,
         createdBy: createdBy ?? null,
@@ -243,8 +255,8 @@ export async function collectReversePayment(input: CollectReversePaymentInput) {
         signedAmount: new Prisma.Decimal(-netAmount),
         description: `Espèces déjà reçues par le professeur (encaissement de ${student.prenom} ${student.nom})`,
         paymentMethod: "especes",
-        date,
-        time: date,
+        date: dayDate,
+        time: dayTime,
         reference: `paiement:${paiement.id}`,
         notes: notes?.trim().slice(0, 500) ?? null,
         createdBy: createdBy ?? null,
@@ -262,8 +274,8 @@ export async function collectReversePayment(input: CollectReversePaymentInput) {
         amount: new Prisma.Decimal(gross),
         signedAmount: new Prisma.Decimal(-centerFee),
         description: `Encaissement de ${student.prenom} ${student.nom}`,
-        date,
-        time: date,
+        date: dayDate,
+        time: dayTime,
         reference: null,
         notes: notes ? notes.trim().slice(0, 500) || null : null,
         createdBy: createdBy ?? null,
@@ -437,7 +449,8 @@ export async function settleReverseDebt(input: SettleReverseDebtInput) {
     throw new Error("MONTANT_INVALIDE");
   }
 
-  const now = new Date();
+  const now = appNow();
+  const dayDate = dayValue(date);
 
   return prisma.$transaction(async (tx) => {
     const current = await tx.teacherCenterDebt.findUnique({ where: { id: debtId } });
@@ -482,8 +495,8 @@ export async function settleReverseDebt(input: SettleReverseDebtInput) {
         amount: new Prisma.Decimal(amountToPay),
         signedAmount: new Prisma.Decimal(amountToPay),
         description: `Règlement de la part centre (dette ${current.id.slice(0, 8)})`,
-        date,
-        time: now,
+        date: dayDate,
+        time: timeOfDayValue(now),
         reference: null,
         notes: notes ? notes.trim().slice(0, 500) || null : null,
         createdBy: createdBy ?? null,
@@ -563,7 +576,8 @@ export async function requestCenterSettlement(input: RequestCenterSettlementInpu
     throw new Error("MONTANT_INVALIDE");
   }
 
-  const now = new Date();
+  const now = appNow();
+  const dayDate = dayValue(date);
 
   return prisma.$transaction(async (tx) => {
     const [openAgg, pendingAgg, prof] = await Promise.all([
@@ -604,8 +618,8 @@ export async function requestCenterSettlement(input: RequestCenterSettlementInpu
         amount: new Prisma.Decimal(declared),
         signedAmount: new Prisma.Decimal(declared),
         description: "Déclaration de versement au centre",
-        date,
-        time: now,
+        date: dayDate,
+        time: timeOfDayValue(now),
         reference: null,
         notes: notes ? notes.trim().slice(0, 500) || null : null,
         createdBy: createdBy ?? null,

@@ -2,6 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { getAdminDashboardMonthData } from "@/lib/admin-dashboard-data";
 import { getTeacherDashboardFinance, centerSharePercent } from "@/lib/teacher-finance";
 import {
+  addDaysToDayValue,
+  appNow,
+  dateKey,
+  dayValue,
+  zonedParts,
+} from "@/lib/timezone";
+import {
   parseIntent,
   suggestionChips,
   ASSISTANT_HELP_AR,
@@ -100,7 +107,7 @@ async function answerCore(
   const isProf = role === "prof";
   const parsed = parseIntent(rawMessage, isProf);
   const lang = parsed.lang;
-  const now = new Date();
+  const now = appNow();
   const scope = { centerId, profId: isProf ? userId : undefined };
   const chips = suggestionChips(isProf);
 
@@ -134,7 +141,8 @@ async function answerCore(
 
       case "profit_compare": {
         const curK = monthKey(now);
-        const prevD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const p = zonedParts(now);
+        const prevD = new Date(Date.UTC(p.year, p.month - 2, 15));
         const prevK = monthKey(prevD);
         const [cur, prev] = await Promise.all([
           getAdminDashboardMonthData(centerId, curK),
@@ -156,11 +164,12 @@ async function answerCore(
       }
 
       case "profit_ytd": {
-        const currentMonth = now.getMonth() + 1;
+        const p = zonedParts(now);
+        const currentMonth = p.month;
         let total = 0;
         let brut = 0;
         for (let m = 1; m <= currentMonth; m++) {
-          const mk = `${now.getFullYear()}-${String(m).padStart(2, "0")}`;
+          const mk = `${p.year}-${String(m).padStart(2, "0")}`;
           const d = await getAdminDashboardMonthData(centerId, mk);
           total += d.netCenterEarnings;
           brut += d.netPaidSessionsRevenue;
@@ -168,10 +177,10 @@ async function answerCore(
         return fallback(
           pick(
             lang,
-            `📅 منذ بداية ${now.getFullYear()}: ربح المركز ${money(total)}\n` +
+            `📅 منذ بداية ${p.year}: ربح المركز ${money(total)}\n` +
               `من إيراد حصص إجمالي ${money(brut)}\n` +
               `(متوسط شهري ${money(Math.round(((total / currentMonth) + Number.EPSILON) * 100) / 100)})`,
-            `📅 Depuis le début ${now.getFullYear()} : bénéfice ${money(total)}\n` +
+            `📅 Depuis le début ${p.year} : bénéfice ${money(total)}\n` +
               `sur ${money(brut)} de revenu brut\n` +
               `(moyenne/mois ${money(Math.round((total / currentMonth) * 100) / 100)})`
           )
@@ -420,9 +429,8 @@ async function answerCore(
       }
 
       case "seances_next": {
-        const fromDay = startOfDayLocal(now);
-        const toDay = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-        toDay.setHours(23, 59, 59, 999);
+        const fromDay = dayValue(now);
+        const toDay = addDaysToDayValue(fromDay, 3);
         const rows = await prisma.seance.findMany({
           where: {
             date: { gte: fromDay, lte: toDay },
@@ -442,12 +450,11 @@ async function answerCore(
             },
           },
         });
-        const upcoming = rows.filter((r) => r.date >= startOfDayLocal(now) && r.date <= new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000));
+        const upcoming = rows.filter((r) => r.date >= fromDay && r.date <= toDay);
         const lines = upcoming
           .slice(0, 15)
           .map((r) => {
-            const d = new Date(r.date);
-            const dt = `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const dt = dateKey(r.date);
             const t = r.heureDebut ? `${String(r.heureDebut.getUTCHours()).padStart(2, "0")}:${String(r.heureDebut.getUTCMinutes()).padStart(2, "0")}` : "";
             return `• ${dt}${t ? ` ${t}` : ""} — ${r.groupe.nom}${r.groupe.matiere ? ` (${r.groupe.matiere.nom})` : ""}`;
           })
@@ -689,7 +696,7 @@ async function answerCore(
 
       case "my_remaining_seances": {
         const { from, to } = periodRange("month", now);
-        const fromToday = startOfDayLocal(now);
+        const fromToday = dayValue(now);
         const groupes = await prisma.groupe.findMany({
           where: { profId: userId },
           select: { id: true, nom: true },
@@ -742,7 +749,7 @@ async function answerCore(
           }),
           rattrapageSeances(scope, "today", now),
         ]);
-        const dateTxt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const dateTxt = dateKey(now);
         return fallback(
           pick(
             lang,
@@ -847,8 +854,9 @@ async function answerCore(
       case "projection": {
         const mk = monthKey(now);
         const d = await getAdminDashboardMonthData(centerId, mk);
-        const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const elapsed = now.getDate();
+        const p = zonedParts(now);
+        const dim = new Date(Date.UTC(p.year, p.month, 0)).getUTCDate();
+        const elapsed = p.day;
         const projected = Math.round(((d.netPaidSessionsRevenue / elapsed) * dim + Number.EPSILON) * 100) / 100;
         const centerProj =
           d.netPaidSessionsRevenue > 0
@@ -1216,12 +1224,6 @@ async function answerCore(
       )
     );
   }
-}
-
-function startOfDayLocal(d: Date): Date {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
 }
 
 async function profFiche(

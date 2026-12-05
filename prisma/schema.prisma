@@ -133,6 +133,8 @@ model Center {
   subscriptions       CenterSubscription[]
   teacherTransactions TeacherTransaction[]
   studentTransactions StudentTransaction[]
+  centerExpenses      CenterExpense[]
+  centerRevenues      CenterRevenue[]
   pushSubscriptions   PushSubscription[]
   analyticsEvents     AnalyticsEvent[]
   userSessions        UserSession[]
@@ -211,6 +213,7 @@ model Utilisateur {
   teacherCenterDebtStudents TeacherCenterDebt[]  @relation("TeacherCenterDebtStudent")
   conversationParticipations ConversationParticipant[] @relation("ConversationParticipant")
   messagesEnvoyes            Message[]               @relation("MessageSender")
+  centerRevenues             CenterRevenue[]         @relation("CenterRevenueTeacher")
 
   @@unique([centerId, codeEleve])
   @@unique([centerId, codeProf])
@@ -578,6 +581,52 @@ model TeacherCenterDebt {
   @@index([teacherId, status, settledAt])
   @@index([groupeId])
   @@map("teacher_center_debts")
+}
+
+// ─── CenterExpense (Dépenses du centre : réparations, fournitures, etc.) ─────
+// Dépense opérationnelle saisie par l'admin. Sert au calcul du bénéfice net
+// du centre (bénéfices bruts − dépenses) affiché sur la page Bénéfices.
+
+model CenterExpense {
+  id          String   @id @default(uuid()) @db.Uuid
+  centerId    String   @map("center_id") @db.Uuid
+  description String   @db.Text
+  amount      Decimal  @db.Decimal(10, 2)
+  category    String?  @db.VarChar(100)
+  date        DateTime @db.Date
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  center Center @relation(fields: [centerId], references: [id], onDelete: Cascade)
+
+  @@index([centerId, date])
+  @@map("center_expenses")
+}
+
+// ─── CenterRevenue (Revenus directs : contribution d'un professeur, etc.) ────
+// Encaissement saisi manuellement par l'admin, indépendant du modèle séance/
+// élève (ex. un prof qui n'utilise pas l'app verse une somme fixe au centre).
+// Comptabilisé dans le bénéfice net du centre.
+
+model CenterRevenue {
+  id          String   @id @default(uuid()) @db.Uuid
+  centerId    String   @map("center_id") @db.Uuid
+  teacherId   String?  @map("teacher_id") @db.Uuid
+  description String   @db.Text
+  amount      Decimal  @db.Decimal(10, 2)
+  category    String?  @db.VarChar(100)
+  date        DateTime @db.Date
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  center  Center       @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  teacher Utilisateur? @relation("CenterRevenueTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@index([centerId, date])
+  @@index([centerId, teacherId])
+  @@map("center_revenues")
 }
 
 // ─── StudentTransaction (Crédit / Solde prépayé des élèves) ──────────────────

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendPushToUsers } from "@/lib/push";
 import { Prisma } from "@prisma/client";
+import { dayValue, formatDate as formatDateTz, monthKey } from "@/lib/timezone";
 
 const DAY_MS = 86_400_000;
 const GRACE_DAYS = 3;
@@ -40,14 +41,18 @@ export interface SubscriptionOverview {
   state: SubscriptionState;
 }
 
+/**
+ * Normalise une date sur le jour calendaire du fuseau du centre.
+ * (Conservé sous son ancien nom pour ne pas casser les imports.)
+ */
 export function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  return dayValue(date);
 }
 
 /** Nombre de jours calendaires entre deux dates (négatif si `to` est passé). */
 export function daysBetween(from: Date, to: Date): number {
-  const a = startOfUtcDay(from).getTime();
-  const b = startOfUtcDay(to).getTime();
+  const a = dayValue(from).getTime();
+  const b = dayValue(to).getTime();
   return Math.round((b - a) / DAY_MS);
 }
 
@@ -64,16 +69,11 @@ export function addDuration(date: Date, duree: SubscriptionDuration): Date {
 }
 
 function sameUtcMonth(a: Date, b: Date): boolean {
-  return a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
+  return monthKey(a) === monthKey(b);
 }
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return formatDateTz(date);
 }
 
 function formatAmount(value: unknown): string {
@@ -427,9 +427,9 @@ export async function recordSubscriptionPayment(input: {
   // Sinon renouvellement anticipé : la nouvelle période démarre à la fin de l'ancienne.
   const start = backdated
     ? paymentDate
-    : latest && latest.dateFin.getTime() > now.getTime()
+    : latest && latest.dateFin.getTime() > today.getTime()
       ? latest.dateFin
-      : now;
+      : today;
   const dateFin = addDuration(start, duree);
 
   // Un paiement rétroactif ne devient le compteur courant que s'il va plus loin

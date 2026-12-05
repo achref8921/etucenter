@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { appNow, monthKey } from "@/lib/timezone";
 
 const MONTH_LABELS = [
   "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
@@ -15,13 +16,12 @@ function formatMonth(m: string): string {
 
 function getAdjacentMonth(m: string, dir: -1 | 1): string {
   const [y, mo] = m.split("-").map(Number);
-  const d = new Date(y, mo - 1 + dir, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const d = new Date(Date.UTC(y, mo - 1 + dir, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthKey(appNow());
 }
 
 export function MonthSelector({ month }: { month: string }) {

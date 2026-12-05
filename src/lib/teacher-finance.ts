@@ -1,6 +1,15 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import {
+  appNow,
+  dayValue,
+  monthKey,
+  startOfMonthInstant,
+  startOfNextMonthInstant,
+  timeOfDayValue,
+  yearValue,
+} from "@/lib/timezone";
 
 export const TEACHER_CREATABLE_TYPES = ["EARNING", "PAYMENT", "ADJUSTMENT"] as const;
 
@@ -203,9 +212,9 @@ export function typeLabel(type: string): string {
 }
 
 export async function generateReceiptNumber(centerId: string, date: Date): Promise<string> {
-  const year = date.getFullYear();
-  const start = new Date(year, 0, 1);
-  const end = new Date(year + 1, 0, 1);
+  const year = yearValue(date);
+  const start = new Date(Date.UTC(year, 0, 1));
+  const end = new Date(Date.UTC(year + 1, 0, 1));
   const count = await prisma.teacherTransaction.count({
     where: { centerId, type: "PAYMENT", date: { gte: start, lt: end } },
   });
@@ -244,7 +253,21 @@ export async function getTeacherDashboardFinance(
         FROM presences pr
         JOIN seances s ON pr.seance_id = s.id
         JOIN groupes g ON s.groupe_id = g.id
-        LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+        LEFT JOIN LATERAL (
+          SELECT i2.forfait_montant, i2.forfait_seances
+          FROM inscriptions i2
+          WHERE i2.eleve_id = pr.eleve_id
+            AND i2.groupe_id = g.id
+            AND (
+              i2.statut = 'actif'
+              OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+            )
+          ORDER BY
+            CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+            CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+            i2.date_debut DESC NULLS LAST
+          LIMIT 1
+        ) i ON TRUE
         WHERE pr.statut = 'present' AND s.statut = 'terminee'
           AND g.prof_id = ${teacherId}::uuid AND g.center_id = ${centerId}::uuid
         GROUP BY pr.eleve_id, s.groupe_id
@@ -337,15 +360,13 @@ const isStudentShareGain = (t: { type: string; reference: string | null; mode?: 
   t.mode !== "REVERSE";
 
 export function monthRange(month?: string): { from: Date; to: Date } {
-  const now = new Date();
-  let y = now.getFullYear();
-  let m = now.getMonth();
-  if (month && /^\d{4}-\d{2}$/.test(month)) {
-    const parts = month.split("-").map(Number);
-    y = parts[0];
-    m = parts[1] - 1;
-  }
-  return { from: new Date(y, m, 1, 0, 0, 0, 0), to: new Date(y, m + 1, 1, 0, 0, 0, 0) };
+  const now = appNow();
+  const key = month && /^\d{4}-\d{2}$/.test(month) ? month : monthKey(now);
+  const [y, m] = key.split("-").map(Number);
+  // Bornes réelles du mois dans le fuseau du centre.
+  const from = startOfMonthInstant(new Date(Date.UTC(y, m - 1, 15)));
+  const next = startOfNextMonthInstant(new Date(Date.UTC(y, m - 1, 15)));
+  return { from, to: next };
 }
 
 export async function getTeacherProfit(params: TeacherProfitParams): Promise<TeacherProfit> {
@@ -423,13 +444,13 @@ export async function createTeacherTransaction(input: CreateTeacherTransactionIn
     throw new Error("PROFESSEUR_INTROUVABLE");
   }
 
-  const date = input.date ?? new Date();
+  const reference = input.date ?? appNow();
+  const date = dayValue(reference);
   const signedAmount = signedAmountFor(input.type, input.amount, input.credit);
   const isPayment = input.type === "PAYMENT";
   const receiptNumber = isPayment ? await generateReceiptNumber(input.centerId, date) : null;
 
-  const time = new Date();
-  time.setHours(date.getHours(), date.getMinutes(), 0, 0);
+  const time = timeOfDayValue(reference);
 
   const transaction = await prisma.teacherTransaction.create({
     data: {
@@ -519,7 +540,8 @@ export async function creditTeacherForPayment(input: CreditTeacherForPaymentInpu
   const { partProf: profShare } = computePaymentSplit(amount, centreShare);
   if (profShare <= 0) return null;
 
-  const date = input.date ?? new Date();
+  const referenceDate = input.date ?? appNow();
+  const date = dayValue(referenceDate);
 
   const transaction = await db.teacherTransaction.create({
     data: {
@@ -531,7 +553,7 @@ export async function creditTeacherForPayment(input: CreditTeacherForPaymentInpu
       signedAmount: profShare,
       description: input.description?.trim() ?? "Paiement élève",
       date,
-      time: date,
+      time: timeOfDayValue(referenceDate),
       reference: input.reference?.trim() || null,
       notes: input.notes?.trim() || null,
       createdBy: input.createdBy ?? null,
@@ -600,8 +622,8 @@ export async function reverseTeacherEarningsForReference(
         amount: Math.abs(Number(txn.signedAmount)),
         signedAmount: round2(-Number(txn.signedAmount)),
         description: "Annulation du gain lié au paiement élève",
-        date: now,
-        time: now,
+        date: dayValue(now),
+        time: timeOfDayValue(now),
         reference: txn.reference,
         notes: input.reason?.trim() || "Modification du paiement",
         createdBy: input.actorId ?? null,
@@ -659,8 +681,8 @@ export async function reverseTeacherTransaction(input: ReverseTeacherTransaction
             : original.receiptNumber
               ? `Annulation du paiement ${original.receiptNumber}`
               : "Transaction annulée",
-        date: now,
-        time: now,
+        date: dayValue(now),
+        time: timeOfDayValue(now),
         reference: original.reference ?? null,
         notes: input.reason.trim() || "Transaction annulée",
         createdBy: input.actorId ?? null,

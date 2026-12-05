@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { monthKey, zonedParts } from "@/lib/timezone";
 
 export interface MaintenanceResult {
   logsPurged: number;
@@ -75,9 +76,11 @@ export async function runDatabaseMaintenance(): Promise<MaintenanceResult> {
   let paiementsArchived = 0;
 
   if (dataRetentionMonths > 0) {
-    const cutoff = new Date();
-    cutoff.setMonth(cutoff.getMonth() - dataRetentionMonths);
-    cutoff.setHours(0, 0, 0, 0);
+    const p = zonedParts(new Date());
+    const cutoff = new Date(
+      Date.UTC(p.year, p.month - 1 - dataRetentionMonths, 1)
+    );
+    logger.info("Archivage : date limite calculée", { cutoff, month: monthKey(cutoff) });
 
     presencesArchived = await moveOldRows(
       "presences",

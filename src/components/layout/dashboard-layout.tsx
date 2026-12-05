@@ -18,6 +18,7 @@ import { setCachedBranding } from "@/lib/branding-cache";
 import { ChatUnreadProvider } from "@/components/chat/chat-unread-provider";
 import { AlertTriangle, Clock, CreditCard } from "lucide-react";
 import type { CenterSubscriptionNotice } from "@/lib/subscription-service";
+import { formatDateLong } from "@/lib/timezone";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -43,14 +44,7 @@ const GRACE_DAYS = 3;
 
 function formatNoticeDate(iso: string): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return formatDateLong(iso);
 }
 
 function SubscriptionBanner({ notice }: { notice: CenterSubscriptionNotice }) {
@@ -168,7 +162,7 @@ function DashboardShell({ children, user, centerName, centerLogo, frozen, subscr
 
   useEffect(() => {
     if (!user.centerId) return;
-    const interval = setInterval(async () => {
+    const check = async () => {
       try {
         const sessRes = await fetch("/api/auth/session");
         const sess = await sessRes.json();
@@ -177,7 +171,10 @@ function DashboardShell({ children, user, centerName, centerLogo, frozen, subscr
           setFrozenState(sess.user.frozen);
         }
       } catch {}
-    }, 60000);
+    };
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") void check();
+    }, 120000);
     return () => clearInterval(interval);
   }, [user.centerId, user.id]);
 
