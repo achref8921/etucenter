@@ -6,6 +6,7 @@ import {
   RefreshCw, CheckCircle, AlertTriangle, HardDrive, Layers, Clock, FileJson,
 } from "lucide-react";
 import ConfirmDelete from "@/components/confirm-delete";
+import { formatDateTime } from "@/lib/timezone";
 
 type BackupStatus = "en_cours" | "ok" | "echec" | "restaure";
 type BackupType = "automatique" | "manuel";
@@ -70,7 +71,7 @@ function formatBytes(bytes: number | null): string {
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 function totalRecords(rowCounts: Record<string, number> | null): number {

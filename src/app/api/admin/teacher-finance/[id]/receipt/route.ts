@@ -3,6 +3,11 @@ import { trackEventSafe } from "@/lib/analytics";
 import { requireActiveCenter, ADMIN_ROLES, PROF_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import {
+  appNow,
+  formatDate as formatDateTz,
+  formatDateTime as formatDateTimeTz,
+} from "@/lib/timezone";
 
 function esc(value: string | number | null | undefined): string {
   return String(value ?? "")
@@ -65,11 +70,7 @@ export async function GET(
     const centreAddress = center?.address || "";
     const centreLogo = center?.logo || "";
 
-    const dateStr = new Date(transaction.date).toLocaleDateString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
+    const dateStr = formatDateTz(transaction.date, "UTC");
 
     const amount = Number(transaction.signedAmount);
     const absAmount = Math.abs(Number(transaction.amount));
@@ -167,7 +168,7 @@ export async function GET(
         <strong>Méthode :</strong> ${esc(methodLabel)}<br>
         ${transaction.reference ? `<strong>Référence :</strong> ${esc(transaction.reference)}<br>` : ""}
         ${transaction.reversalOf?.receiptNumber ? `<strong>Annule le reçu :</strong> ${esc(transaction.reversalOf.receiptNumber)}<br>` : ""}
-        ${transaction.reversedAt ? `<strong>Annulé le :</strong> ${new Date(transaction.reversedAt).toLocaleDateString("fr-FR")}` : ""}
+        ${transaction.reversedAt ? `<strong>Annulé le :</strong> ${formatDateTimeTz(transaction.reversedAt)}` : ""}
       </p>
     </div>
   </div>
@@ -185,7 +186,7 @@ export async function GET(
 
   <div class="footer">
     <p><strong>${esc(centreName)}</strong>${centrePhone ? " — Tél : " + esc(centrePhone) : ""}${centreAddress ? " — " + esc(centreAddress) : ""}</p>
-    <p style="margin-top:4px;">Reçu généré le ${new Date().toLocaleDateString("fr-FR")} à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p style="margin-top:4px;">Reçu généré le ${formatDateTimeTz(appNow())}</p>
   </div>
 </body>
 </html>`;

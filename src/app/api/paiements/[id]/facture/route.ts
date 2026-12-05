@@ -2,6 +2,15 @@ import { NextResponse } from "next/server";
 import { trackEventSafe } from "@/lib/analytics";
 import { requireActiveCenter } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import {
+  APP_TIMEZONE,
+  appNow,
+  formatDate as formatDateTz,
+  formatDateTime as formatDateTimeTz,
+  monthStartDayValue,
+  nextMonthStartDayValue,
+  timeValueToHm,
+} from "@/lib/timezone";
 
 function esc(value: string | number | null | undefined): string {
   return String(value ?? "")
@@ -101,17 +110,16 @@ export async function GET(
     const centreLogo = centreData?.logo || "";
 
     const paiementDate = new Date(paiement.datePaiement);
-    const paymentMonth = paiementDate.getMonth();
-    const paymentYear = paiementDate.getFullYear();
-    const monthStart = new Date(paymentYear, paymentMonth, 1);
-    const monthEnd = new Date(paymentYear, paymentMonth + 1, 0, 23, 59, 59);
+    const monthStart = monthStartDayValue(paiementDate);
+    const monthEnd = new Date(nextMonthStartDayValue(paiementDate).getTime() - 1);
 
-    const monthName = paiementDate.toLocaleDateString("fr-FR", {
+    const monthName = new Intl.DateTimeFormat("fr-FR", {
       month: "long",
       year: "numeric",
-    });
+      timeZone: APP_TIMEZONE,
+    }).format(paiementDate);
 
-    const [totalSeances, presences, allPresences, totalPayments, allInscriptions, inscriptionForPrice] =
+    const [totalSeances, presences, allPresences, totalPayments, allInscriptions, pairInscriptions] =
       await Promise.all([
         prisma.seance.count({
           where: {
@@ -154,12 +162,21 @@ export async function GET(
             },
           },
         }),
-        prisma.inscription.findFirst({
-          where: { eleveId: paiement.eleveId, groupeId: paiement.groupeId, statut: "actif" },
+        prisma.inscription.findMany({
+          // Après une réorganisation de groupe, la période d'inscription
+          // d'origine est fermée : chercher uniquement `statut = actif`
+          // ferait perdre le forfait et la facture retomberait sur le prix du
+          // groupe. On récupère donc toutes les périodes du couple et on
+          // retient la plus récente qui porte un forfait.
+          where: { eleveId: paiement.eleveId, groupeId: paiement.groupeId },
+          orderBy: { dateDebut: "desc" },
           select: {
             forfaitMontant: true,
             forfaitSeances: true,
             forfaitSetAt: true,
+            statut: true,
+            dateDebut: true,
+            dateFin: true,
           },
         }),
       ]);
@@ -175,6 +192,17 @@ export async function GET(
     const totalAllSeances = allPresences.length;
 
     const totalPaid = Number(totalPayments._sum.montant || 0);
+    // Prix unitaire : forfait de la période la plus récente qui en porte un,
+    // sinon prix du groupe (comportement historique conservé).
+    const inscriptionForPrice =
+      pairInscriptions.find(
+        (ins) =>
+          ins.forfaitMontant != null &&
+          ins.forfaitSeances != null &&
+          Number(ins.forfaitSeances) > 0
+      ) ??
+      pairInscriptions.find((ins) => ins.statut === "actif") ??
+      null;
     const inscriptionPrix =
       inscriptionForPrice?.forfaitMontant != null &&
       inscriptionForPrice?.forfaitSeances != null &&
@@ -186,11 +214,7 @@ export async function GET(
     const remaining = monthlyDue - totalPaid;
 
     const montant = Number(paiement.montant);
-    const dateStr = paiementDate.toLocaleDateString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
+    const dateStr = formatDateTz(paiementDate);
 
     const methodeLabel: Record<string, string> = {
       especes: "Espèces",
@@ -206,8 +230,8 @@ export async function GET(
       .map(
         (p) => `
         <tr>
-          <td>${p.seance.date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })}</td>
-          <td>${p.seance.heureDebut ? p.seance.heureDebut.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "—"}</td>
+          <td>${formatDateTz(p.seance.date, "UTC")}</td>
+          <td>${p.seance.heureDebut ? timeValueToHm(p.seance.heureDebut) : "—"}</td>
           <td><span class="badge-${p.statut}">${p.statut === "present" ? "Présent" : p.statut === "absent" ? "Absent" : p.statut === "retard" ? "Retard" : "Excusé"}</span></td>
         </tr>`
       )
@@ -219,7 +243,7 @@ export async function GET(
         <tr>
           <td>${esc(ins.groupe.nom)}</td>
           <td>${esc(ins.groupe.matiere?.nom || "—")}</td>
-          <td>${new Date(ins.dateInscription).toLocaleDateString("fr-FR")}</td>
+          <td>${formatDateTz(ins.dateInscription)}</td>
           <td><span class="badge-${ins.statut === "actif" ? "present" : "absent"}">${ins.statut === "actif" ? "Actif" : "Inactif"}</span></td>
         </tr>`
       )
@@ -310,7 +334,7 @@ export async function GET(
         ${paiement.eleve.telephone ? `Tél : ${esc(paiement.eleve.telephone)}<br>` : ""}
         ${paiement.eleve.codeEleve ? `Code : ${esc(paiement.eleve.codeEleve)}<br>` : ""}
         ${paiement.eleve.niveau ? `Niveau : ${esc(paiement.eleve.niveau)}${paiement.eleve.classe ? " — " + esc(paiement.eleve.classe) : ""}${paiement.eleve.filiere ? " — " + esc(paiement.eleve.filiere) : ""}<br>` : ""}
-        ${paiement.eleve.dateNaissance ? `Né(e) le : ${new Date(paiement.eleve.dateNaissance).toLocaleDateString("fr-FR")}` : ""}
+        ${paiement.eleve.dateNaissance ? `Né(e) le : ${formatDateTz(paiement.eleve.dateNaissance, "UTC")}` : ""}
       </p>
     </div>
     <div class="info-box">
@@ -443,7 +467,7 @@ export async function GET(
 
   <div class="footer">
     <p><strong>${esc(centreName)}</strong>${centrePhone ? " — Tél : " + esc(centrePhone) : ""}${centreAddress ? " — " + esc(centreAddress) : ""}</p>
-    <p style="margin-top:4px;">Facture générée le ${new Date().toLocaleDateString("fr-FR")} à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p style="margin-top:4px;">Facture générée le ${formatDateTimeTz(appNow())}</p>
   </div>
 </body>
 </html>`;

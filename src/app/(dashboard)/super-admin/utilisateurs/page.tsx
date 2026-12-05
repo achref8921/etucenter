@@ -5,6 +5,7 @@ import { Power, PowerOff, RotateCcw, Search, Loader2, X, KeyRound, Database, His
 import PasswordInput from "@/components/password-input";
 import ConfirmDelete from "@/components/confirm-delete";
 import UserAvatar from "@/components/user-avatar";
+import { formatDate, formatDateTime } from "@/lib/timezone";
 
 interface UtilisateurData {
   id: string;
@@ -403,7 +404,7 @@ export default function SuperAdminUtilisateursPage() {
                 <td className="px-4 py-2.5 text-[13px] text-[var(--foreground-subtle)]">{roleLabels[u.role] || u.role}</td>
                 <td className="px-4 py-2.5">{statusBadge(u)}</td>
                 <td className="px-4 py-2.5 text-[13px] text-[var(--foreground-faint)]">
-                  {new Date(u.createdAt).toLocaleDateString("fr-FR")}
+                  {formatDate(u.createdAt)}
                 </td>
                 <td className="px-4 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-1">
@@ -652,7 +653,7 @@ export default function SuperAdminUtilisateursPage() {
                               <span className="rounded-md bg-blue-100 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">V{b.version}</span>
                               <div>
                                 <p className="text-[13px] font-semibold text-[var(--foreground)]">
-                                  {new Date(b.createdAt).toLocaleString("fr-FR")}
+                                  {formatDateTime(b.createdAt)}
                                   {b.restoredAt && <span className="ml-2 text-xs font-normal text-neutral-400">(déjà restaurée)</span>}
                                 </p>
                                 <p className="text-xs text-[var(--foreground-faint)]">

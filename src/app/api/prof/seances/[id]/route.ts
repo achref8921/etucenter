@@ -3,6 +3,15 @@ import { requireActiveCenter, PROF_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { sendPushToUsers } from "@/lib/push";
 import { clientNowFromOffset } from "@/lib/utils";
+import {
+  APP_TIMEZONE,
+  dateKey,
+  endOfDayInstant,
+  formatDate as formatDateTz,
+  parseHmToTimeValue,
+  timeValueToHm,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 import { reverseCourseAttendance, consumeCourseAttendance } from "@/lib/student-finance";
 import { DocumentCleanupError, purgeSeanceDocuments } from "@/lib/seance-documents-cleanup";
 
@@ -24,19 +33,12 @@ async function assertOwnSeance(userId: string, seanceId: string) {
 }
 
 function formatDateFr(date: Date): string {
-  return new Date(date).toLocaleDateString("fr-TN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return formatDateTz(date, APP_TIMEZONE);
 }
 
 function formatTimeFr(time: Date | null): string | null {
   if (!time) return null;
-  return new Date(time).toLocaleTimeString("fr-TN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return timeValueToHm(time);
 }
 
 async function notifyGroupeStudents(
@@ -71,14 +73,13 @@ function isPastSession(
   seance: { date: Date; heureFin: Date | null },
   now: Date = new Date()
 ): boolean {
-  const dateStr = seance.date.toISOString().split("T")[0];
-  let endDate: Date;
-  if (seance.heureFin) {
-    const timeStr = seance.heureFin.toISOString().split("T")[1];
-    endDate = new Date(`${dateStr}T${timeStr}`);
-  } else {
-    endDate = new Date(`${dateStr}T23:59:59`);
-  }
+  const dateStr = dateKey(seance.date);
+  const endDate = seance.heureFin
+    ? zonedDateTimeFromParts(
+        dateStr,
+        seance.heureFin.toISOString().split("T")[1]
+      )
+    : endOfDayInstant(seance.date);
   return now > endDate;
 }
 
@@ -107,9 +108,9 @@ export async function PATCH(
     }
 
     const data: Record<string, any> = {};
-    if (date !== undefined) data.date = new Date(date);
-    if (heureDebut !== undefined) data.heureDebut = heureDebut ? new Date(heureDebut) : null;
-    if (heureFin !== undefined) data.heureFin = heureFin ? new Date(heureFin) : null;
+    if (date !== undefined) data.date = new Date(`${date}T00:00:00.000Z`);
+    if (heureDebut !== undefined) data.heureDebut = parseHmToTimeValue(heureDebut);
+    if (heureFin !== undefined) data.heureFin = parseHmToTimeValue(heureFin);
     if (notes !== undefined) data.notes = notes || null;
 
     if (Object.keys(data).length === 0 && statut === undefined) {

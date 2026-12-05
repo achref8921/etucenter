@@ -22,6 +22,7 @@ import {
   getReversePendingCenterParts,
 } from "@/lib/admin-dashboard-data";
 import { MonthSelector } from "@/components/month-selector";
+import { APP_TIMEZONE, appNow, monthKey, timeValueToHm } from "@/lib/timezone";
 import {
   Card,
   CardHeader,
@@ -49,14 +50,11 @@ const SEANCE_STATUT_LABEL: Record<string, string> = {
 
 function formatTime(iso: string | null): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return timeValueToHm(iso) || "—";
 }
 
 function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthKey(appNow());
 }
 
 function StatutBadge({ statut }: { statut: string }) {
@@ -104,11 +102,12 @@ async function DashboardContent({ month }: { month: string }) {
   const pendingParts = await getReversePendingCenterParts(centerId);
   const pendingPartsBalance = pendingParts.reduce((sum, p) => sum + p.balance, 0);
 
-  const todayLabel = new Date().toLocaleDateString("fr-FR", {
+  const todayLabel = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
     day: "numeric",
     month: "long",
-  });
+    timeZone: APP_TIMEZONE,
+  }).format(appNow());
 
   const revenue = data.netPaidSessionsRevenue;
   const centerShare =

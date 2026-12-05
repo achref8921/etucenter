@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { MemChart, LatencyChart } from "@/components/charts/monitoring-charts";
+import { formatDateTime } from "@/lib/timezone";
 
 type MonitorLevel = "ok" | "warning" | "error";
 type MonitorType = "server" | "database" | "resources";
@@ -72,7 +73,7 @@ const typeMeta: Record<MonitorType, { label: string; icon: any; cls: string }> =
 };
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return formatDateTime(iso);
 }
 
 function formatUptime(sec: number): string {

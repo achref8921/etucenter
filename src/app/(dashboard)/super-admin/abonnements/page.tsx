@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { MontantInput } from "@/components/montant-input";
+import { formatDate as formatDateTz } from "@/lib/timezone";
+import { appNow, dateKey } from "@/lib/timezone";
 import {
   AlertTriangle,
   Bell,
@@ -104,7 +106,7 @@ const STATE_STYLES: Record<SubscriptionState, { label: string; badge: string; do
 
 function fmtDate(value: string | null): string {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("fr-FR");
+  return formatDateTz(value);
 }
 
 function daysLabel(item: Overview): string {
@@ -121,9 +123,9 @@ function durationLabel(duree: string | null): string {
   return "—";
 }
 
-/** Date du jour au format `YYYY-MM-DD` (UTC, cohérent avec l'affichage). */
+/** Date du jour au format `YYYY-MM-DD` dans le fuseau du centre. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return dateKey(appNow());
 }
 
 /** Ajoute des mois à une date `YYYY-MM-DD` sans déborder sur le mois suivant. */
@@ -500,7 +502,7 @@ export default function SuperAdminSubscriptionsPage() {
 
       {data && (
         <p className="text-right text-[11px] text-[var(--foreground-faint)]">
-          Dernière actualisation : {new Date(data.generatedAt).toLocaleString("fr-FR")}
+          Dernière actualisation : {formatDateTz(data.generatedAt)}
         </p>
       )}
 

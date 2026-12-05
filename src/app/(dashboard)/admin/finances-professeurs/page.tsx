@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import { appNow, dateKey } from "@/lib/timezone";
 
 interface TeacherRow {
   id: string;
@@ -145,7 +146,7 @@ export default function FinancesProfesseursPage() {
   const openModal = () => {
     setForm({
       amount: 0,
-      date: new Date().toISOString().slice(0, 10),
+      date: dateKey(appNow()),
       notes: "",
     });
     setShowModal(true);

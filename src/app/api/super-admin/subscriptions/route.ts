@@ -8,6 +8,7 @@ import {
   SUBSCRIPTION_DURATIONS,
   type SubscriptionDuration,
 } from "@/lib/subscription-service";
+import { formatDate } from "@/lib/timezone";
 
 async function requireSuperAdmin() {
   const session = await getServerSession(authOptions);
@@ -70,9 +71,7 @@ export async function POST(request: Request) {
       paidAt: typeof paidAt === "string" && paidAt.trim() ? paidAt.trim() : null,
     });
 
-    const dateLabel = new Date(result.subscription.paidAt).toLocaleDateString("fr-FR", {
-      timeZone: "UTC",
-    });
+    const dateLabel = formatDate(result.subscription.paidAt);
 
     return NextResponse.json(
       {

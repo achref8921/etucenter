@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveCenter, ELEVE_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { dayValue } from "@/lib/timezone";
 
 export async function GET() {
   try {
@@ -26,8 +27,7 @@ export async function GET() {
       return NextResponse.json([]);
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = dayValue(new Date());
 
     const seances = await prisma.seance.findMany({
       where: {

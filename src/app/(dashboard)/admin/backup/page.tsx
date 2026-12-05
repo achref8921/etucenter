@@ -2,6 +2,8 @@
 
 import { useState, useRef } from "react";
 import { Download, Upload, Database, Trash2, CheckCircle, AlertTriangle, FileJson, RefreshCw } from "lucide-react";
+import { formatDateTime } from "@/lib/timezone";
+import { appNow, dateKey } from "@/lib/timezone";
 
 interface BackupPreview {
   kind: string;
@@ -59,7 +61,7 @@ export default function AdminBackupPage() {
       const disposition = res.headers.get("Content-Disposition");
       const filenameMatch = disposition?.match(/filename="?(.+?)"?$/);
       a.href = url;
-      a.download = filenameMatch?.[1] || `backup-${new Date().toISOString().slice(0, 10)}.etudnet`;
+      a.download = filenameMatch?.[1] || `backup-${dateKey(appNow())}.etudnet`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) {
@@ -211,7 +213,7 @@ export default function AdminBackupPage() {
                   </p>
                   <p className="text-[var(--foreground-subtle)]">
                     <strong>Exporté le :</strong>{" "}
-                    {preview.exportedAt ? new Date(preview.exportedAt).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}
+                    {preview.exportedAt ? formatDateTime(preview.exportedAt) : "—"}
                   </p>
                   <div className="flex flex-wrap gap-2 mt-2">
                     {Object.entries(preview.stats).map(([key, val]) => (

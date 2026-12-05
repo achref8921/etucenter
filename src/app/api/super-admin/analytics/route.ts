@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  APP_TIMEZONE,
+  appNow,
+  endOfMonthInstant,
+  startOfMonthInstant,
+} from "@/lib/timezone";
 
 
 function n(v: unknown): number {
@@ -15,9 +21,9 @@ export async function GET() {
       return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
     }
 
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const now = appNow();
+    const startOfMonth = startOfMonthInstant(now);
+    const endOfMonth = endOfMonthInstant(now);
 
     const [
       totalCenters,
@@ -69,11 +75,11 @@ export async function GET() {
         take: 10,
       }),
       prisma.$queryRawUnsafe<{ month: string; revenue: number }[]>(`
-        SELECT TO_CHAR(cs.date_debut, 'YYYY-MM') AS month, SUM(cs.montant)::float AS revenue
+        SELECT TO_CHAR(cs.date_debut AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') AS month, SUM(cs.montant)::float AS revenue
         FROM center_subscriptions cs
         WHERE cs.statut IN ('active', 'expired')
           AND cs.date_debut >= NOW() - INTERVAL '6 months'
-        GROUP BY TO_CHAR(cs.date_debut, 'YYYY-MM') ORDER BY month ASC
+        GROUP BY TO_CHAR(cs.date_debut AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') ORDER BY month ASC
       `),
       prisma.$queryRawUnsafe<{ id: string; name: string; total_paid: number; subscription_count: number }[]>(`
         SELECT c.id, c.name,

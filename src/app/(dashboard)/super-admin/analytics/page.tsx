@@ -7,6 +7,7 @@ import {
   Building2, Users, DollarSign, AlertTriangle, TrendingUp, Loader2,
   Plus, X as XIcon, Clock, Ban, CheckCircle,
 } from "lucide-react";
+import { formatDate } from "@/lib/timezone";
 
 interface AnalyticsData {
   totalCenters: number;
@@ -229,7 +230,7 @@ export default function SuperAdminAnalyticsPage() {
                   <div>
                     <p className="text-[13px] font-medium text-[var(--foreground)]">{s.centerName}</p>
                     <p className="text-xs text-[var(--foreground-faint)]">
-                      Expire le {new Date(s.dateFin).toLocaleDateString("fr-FR")}
+                      Expire le {formatDate(s.dateFin)}
                     </p>
                   </div>
                   <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:bg-amber-900/20 dark:text-amber-400">
@@ -258,7 +259,7 @@ export default function SuperAdminAnalyticsPage() {
                   <div>
                     <p className="text-[13px] font-medium text-[var(--foreground)]">{s.centerName}</p>
                     <p className="text-xs text-[var(--foreground-faint)]">
-                      Annulé le {new Date(s.dateFin).toLocaleDateString("fr-FR")}
+                      Annulé le {formatDate(s.dateFin)}
                     </p>
                   </div>
                   <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-600 dark:bg-red-900/20 dark:text-red-400">
@@ -316,7 +317,7 @@ export default function SuperAdminAnalyticsPage() {
                 <div>
                   <p className="text-[13px] font-medium text-[var(--foreground)]">{s.centerName}</p>
                   <p className="text-xs text-[var(--foreground-faint)]">
-                    {new Date(s.dateDebut).toLocaleDateString("fr-FR")} → {new Date(s.dateFin).toLocaleDateString("fr-FR")}
+                    {formatDate(s.dateDebut)} → {formatDate(s.dateFin)}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

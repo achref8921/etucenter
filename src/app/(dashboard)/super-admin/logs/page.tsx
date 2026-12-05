@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw, AlertTriangle, Building2, UserPlus, Settings, Shield, Trash2, Pencil, UserMinus, Loader2 } from "lucide-react";
 import ConfirmDelete from "@/components/confirm-delete";
+import { formatDateTime } from "@/lib/timezone";
 
 interface LogEntry {
   id: string;
@@ -132,7 +133,7 @@ export default function SuperAdminLogsPage() {
                       {log.details ? JSON.stringify(log.details) : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-[13px] text-[var(--foreground-faint)]">
-                      {new Date(log.createdAt).toLocaleString("fr-FR")}
+                      {formatDateTime(log.createdAt)}
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <button

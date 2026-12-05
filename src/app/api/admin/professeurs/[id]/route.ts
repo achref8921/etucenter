@@ -3,6 +3,12 @@ import { requireActiveCenter, ADMIN_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { DEFAULT_CENTER_SHARE, round2 } from "@/lib/teacher-finance";
+import {
+  appNow,
+  endOfMonthInstant,
+  monthKey,
+  startOfMonthInstant,
+} from "@/lib/timezone";
 
 export async function GET(
   request: NextRequest,
@@ -16,12 +22,13 @@ export async function GET(
     const centreId = (session.user as any).centerId;
 
     const month = request.nextUrl.searchParams.get("month");
-    const now = new Date();
-    const [yearStr, monthStr] = (month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`).split("-");
+    const now = appNow();
+    const [yearStr, monthStr] = (month || monthKey(now)).split("-");
     const year = parseInt(yearStr);
     const monthNum = parseInt(monthStr);
-    const startDate = new Date(year, monthNum - 1, 1);
-    const endDate = new Date(year, monthNum, 0, 23, 59, 59);
+    const monthAnchor = new Date(Date.UTC(year, monthNum - 1, 15));
+    const startDate = startOfMonthInstant(monthAnchor);
+    const endDate = endOfMonthInstant(monthAnchor);
 
     const professeur = await prisma.utilisateur.findUnique({
       where: { id, role: "prof", centerId: centreId },
@@ -76,7 +83,21 @@ export async function GET(
               FROM presences pr
               JOIN seances s ON pr.seance_id = s.id
               JOIN groupes g ON s.groupe_id = g.id
-              LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+              LEFT JOIN LATERAL (
+                SELECT i2.forfait_montant, i2.forfait_seances
+                FROM inscriptions i2
+                WHERE i2.eleve_id = pr.eleve_id
+                  AND i2.groupe_id = g.id
+                  AND (
+                    i2.statut = 'actif'
+                    OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+                  )
+                ORDER BY
+                  CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+                  CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+                  i2.date_debut DESC NULLS LAST
+                LIMIT 1
+              ) i ON TRUE
               WHERE pr.statut = 'present'
                 AND s.statut = 'terminee'
                 AND g.prof_id = $1::uuid
@@ -258,7 +279,21 @@ WHERE g.prof_id = $1::uuid
           FROM presences pr
           JOIN seances s ON pr.seance_id = s.id
           JOIN groupes g ON s.groupe_id = g.id
-          LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+          LEFT JOIN LATERAL (
+            SELECT i2.forfait_montant, i2.forfait_seances
+            FROM inscriptions i2
+            WHERE i2.eleve_id = pr.eleve_id
+              AND i2.groupe_id = g.id
+              AND (
+                i2.statut = 'actif'
+                OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+              )
+            ORDER BY
+              CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+              CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+              i2.date_debut DESC NULLS LAST
+            LIMIT 1
+          ) i ON TRUE
           WHERE pr.statut = 'present' AND s.statut <> 'annulee'
             AND g.prof_id = $1::uuid AND g.center_id = $2::uuid
           GROUP BY pr.eleve_id, s.groupe_id

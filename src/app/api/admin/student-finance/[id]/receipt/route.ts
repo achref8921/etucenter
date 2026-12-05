@@ -5,6 +5,12 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { getStudentBalance, studentTypeLabel } from "@/lib/student-finance";
 import { round2 } from "@/lib/teacher-finance";
+import {
+  appNow,
+  formatDate as formatDateTz,
+  formatDateTime as formatDateTimeTz,
+  timeValueToHm,
+} from "@/lib/timezone";
 
 function esc(value: string | number | null | undefined): string {
   return String(value ?? "")
@@ -69,15 +75,9 @@ export async function GET(
     const centreAddress = center?.address || "";
     const centreLogo = center?.logo || "";
 
-    const dateStr = new Date(transaction.date).toLocaleDateString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
+    const dateStr = formatDateTz(transaction.date, "UTC");
 
-    const timeStr = transaction.time
-      ? new Date(transaction.time).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-      : "";
+    const timeStr = transaction.time ? timeValueToHm(transaction.time) : "";
 
     const balanceAfter = await getStudentBalance(transaction.centerId, transaction.eleveId);
     const balanceBefore = round2(balanceAfter - Number(transaction.signedAmount));
@@ -167,7 +167,7 @@ export async function GET(
         <strong>Méthode :</strong> ${esc(methodLabel)}<br>
         ${transaction.reference ? `<strong>Référence :</strong> ${esc(transaction.reference)}<br>` : ""}
         ${transaction.reversalOf?.receiptNumber ? `<strong>Annule le reçu :</strong> ${esc(transaction.reversalOf.receiptNumber)}<br>` : ""}
-        ${transaction.reversedAt ? `<strong>Annulé le :</strong> ${new Date(transaction.reversedAt).toLocaleDateString("fr-FR")}` : ""}
+        ${transaction.reversedAt ? `<strong>Annulé le :</strong> ${formatDateTimeTz(transaction.reversedAt)}` : ""}
       </p>
     </div>
   </div>
@@ -192,7 +192,7 @@ export async function GET(
 
   <div class="footer">
     <p><strong>${esc(centreName)}</strong>${centrePhone ? " — Tél : " + esc(centrePhone) : ""}${centreAddress ? " — " + esc(centreAddress) : ""}</p>
-    <p style="margin-top:4px;">Reçu généré le ${new Date().toLocaleDateString("fr-FR")} à ${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p style="margin-top:4px;">Reçu généré le ${formatDateTimeTz(appNow())}</p>
   </div>
 </body>
 </html>`;

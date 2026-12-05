@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireActiveCenter, ADMIN_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import {
+  APP_TIMEZONE,
+  appNow,
+  startOfMonthInstant,
+} from "@/lib/timezone";
 
 
 function n(v: unknown): number {
@@ -13,10 +18,12 @@ export async function GET() {
     if (error) return error;
     const centerId = (session.user as any).centerId;
 
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+    const now = appNow();
+    const startOfMonth = startOfMonthInstant(now);
+    const startOfLastMonth = startOfMonthInstant(
+      new Date(now.getTime() - 32 * 24 * 60 * 60 * 1000)
+    );
+    const endOfLastMonth = new Date(startOfMonth.getTime() - 1);
 
     const [
       totalStudents,
@@ -61,7 +68,21 @@ export async function GET() {
           FROM presences pr
           JOIN seances s ON pr.seance_id = s.id
           JOIN groupes g ON s.groupe_id = g.id
-          LEFT JOIN inscriptions i ON i.eleve_id = pr.eleve_id AND i.groupe_id = g.id AND i.statut = 'actif'
+          LEFT JOIN LATERAL (
+            SELECT i2.forfait_montant, i2.forfait_seances
+            FROM inscriptions i2
+            WHERE i2.eleve_id = pr.eleve_id
+              AND i2.groupe_id = g.id
+              AND (
+                i2.statut = 'actif'
+                OR (i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date)
+              )
+            ORDER BY
+              CASE WHEN i2.date_fin IS NOT NULL AND i2.date_debut <= s.date AND i2.date_fin >= s.date THEN 0 ELSE 1 END,
+              CASE WHEN i2.statut = 'actif' THEN 0 ELSE 1 END,
+              i2.date_debut DESC NULLS LAST
+            LIMIT 1
+          ) i ON TRUE
           WHERE pr.statut = 'present' AND s.statut <> 'annulee' AND g.center_id = $1::uuid
           GROUP BY pr.eleve_id, s.groupe_id
         ) due_per_student
@@ -91,17 +112,17 @@ export async function GET() {
       `, centerId),
 
       prisma.$queryRawUnsafe<Record<string, unknown>[]>(`
-        SELECT TO_CHAR(pa.date_paiement, 'YYYY-MM') AS month, SUM(pa.montant)::float AS revenue
+        SELECT TO_CHAR(pa.date_paiement AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') AS month, SUM(pa.montant)::float AS revenue
         FROM paiements pa JOIN groupes g ON pa.groupe_id = g.id
         WHERE g.center_id = $1::uuid AND pa.date_paiement >= NOW() - INTERVAL '6 months'
-        GROUP BY TO_CHAR(pa.date_paiement, 'YYYY-MM') ORDER BY month ASC
+        GROUP BY TO_CHAR(pa.date_paiement AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') ORDER BY month ASC
       `, centerId),
 
       prisma.$queryRawUnsafe<Record<string, unknown>[]>(`
-        SELECT TO_CHAR(u.created_at, 'YYYY-MM') AS month, COUNT(*)::int AS count
+        SELECT TO_CHAR(u.created_at AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') AS month, COUNT(*)::int AS count
         FROM utilisateurs u
         WHERE u.center_id = $1::uuid AND u.role = 'eleve' AND u.created_at >= NOW() - INTERVAL '6 months'
-        GROUP BY TO_CHAR(u.created_at, 'YYYY-MM') ORDER BY month ASC
+        GROUP BY TO_CHAR(u.created_at AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') ORDER BY month ASC
       `, centerId),
 
       prisma.$queryRawUnsafe<Record<string, unknown>[]>(`

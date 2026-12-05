@@ -21,7 +21,7 @@ import {
   AlertTriangle,
   Eye,
 } from "lucide-react";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import { SkeletonPage } from "@/components/ui/skeleton";
 
 interface GroupeDetail {
@@ -390,7 +390,7 @@ export default function ProfElevesPage() {
                         <TrendingUp className="h-4 w-4 text-[var(--foreground-faint)]" />
                         <span className="text-sm text-[var(--foreground-subtle)]">
                           {student.dateNaissance
-                            ? new Date(student.dateNaissance).toLocaleDateString("fr-FR")
+                            ? formatDate(student.dateNaissance)
                             : "—"}
                         </span>
                       </div>
@@ -592,10 +592,7 @@ export default function ProfElevesPage() {
                                   <span className="truncate text-sm text-[var(--foreground-subtle)]">
                                     {formatDate(s.seance.date)}
                                     {s.seance.heureDebut &&
-                                      ` · ${new Date(s.seance.heureDebut).toLocaleTimeString("fr-FR", {
-                                        hour: "2-digit",
-                                        minute: "2-digit",
-                                      })}`}
+                                      ` · ${formatTime(s.seance.heureDebut)}`}
                                   </span>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">

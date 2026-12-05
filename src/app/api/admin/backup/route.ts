@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireActiveCenter, ADMIN_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { gatherCenterBackup, serializeBackup } from "@/lib/admin-backup-full";
+import { appNow, dateKey } from "@/lib/timezone";
 
 export async function GET() {
   try {
@@ -17,7 +18,7 @@ export async function GET() {
     const dump = await gatherCenterBackup(prisma, centerId, centre?.name || "Unknown", centre?.slug || "");
     const json = serializeBackup(dump);
 
-    const filename = `backup-${centre?.slug || "centre"}-${new Date().toISOString().slice(0, 10)}.etudnet`;
+    const filename = `backup-${centre?.slug || "centre"}-${dateKey(appNow())}.etudnet`;
 
     return new NextResponse(json, {
       headers: {

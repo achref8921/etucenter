@@ -19,8 +19,8 @@ export async function GET(request: NextRequest) {
     const page = Number(searchParams.get("page") ?? "1");
 
     const range = monthRange(month);
-    const listFrom = fromRaw ? new Date(`${fromRaw}T00:00:00`) : month ? range.from : undefined;
-    const listTo = toRaw ? new Date(`${toRaw}T23:59:59`) : month ? range.to : undefined;
+    const listFrom = fromRaw ? new Date(`${fromRaw}T00:00:00.000Z`) : month ? range.from : undefined;
+    const listTo = toRaw ? new Date(`${toRaw}T23:59:59.999Z`) : month ? range.to : undefined;
 
     const [ledger, finance, profit] = await Promise.all([
       listTeacherTransactions({ centerId, teacherId: userId, from: listFrom, to: listTo, type, page }),

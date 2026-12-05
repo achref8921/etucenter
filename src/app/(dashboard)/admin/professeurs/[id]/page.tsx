@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { appNow, monthKey } from "@/lib/timezone";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -69,8 +70,7 @@ interface ProfesseurData {
 }
 
 function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthKey(appNow());
 }
 
 export default function AdminProfesseurDetailPage() {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Wallet, FileText, ChevronLeft, ChevronRight, TrendingUp } from "lucide-react";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import { appNow, monthKey } from "@/lib/timezone";
 import { SkeletonPage } from "@/components/ui/skeleton";
 
 interface ProfitData {
@@ -55,10 +56,7 @@ export default function ProfComptePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [displayBalance, setDisplayBalance] = useState(0);
-  const now = new Date();
-  const [month, setMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
-  );
+  const [month, setMonth] = useState(monthKey(appNow()));
   const [profit, setProfit] = useState<ProfitData>({
     total: 0,
     studentShare: 0,
@@ -68,8 +66,8 @@ export default function ProfComptePage() {
 
   const shiftMonth = (delta: number) => {
     const [y, m] = month.split("-").map(Number);
-    const d = new Date(y, m - 1 + delta, 1);
-    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    setMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
   };
 
   const monthLabel = () => {

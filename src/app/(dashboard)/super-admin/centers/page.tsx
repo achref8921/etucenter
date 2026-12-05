@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Power, PowerOff, Eye, X, Trash2, Users, UserPlus, Search } from "lucide-react";
 import ConfirmDelete from "@/components/confirm-delete";
 import UserAvatar from "@/components/user-avatar";
+import { formatDate } from "@/lib/timezone";
 
 interface CenterData {
   id: string;
@@ -375,7 +376,7 @@ export default function SuperAdminCentersPage() {
               </div>
               <div className="flex justify-between rounded-lg bg-neutral-50 px-4 py-3 dark:bg-[#1e2128]">
                 <span className="text-[13px] text-[var(--foreground-subtle)]">Created</span>
-                <span className="text-[13px] font-semibold text-[var(--foreground)]">{new Date(showStats.createdAt).toLocaleDateString("fr-FR")}</span>
+                <span className="text-[13px] font-semibold text-[var(--foreground)]">{formatDate(showStats.createdAt)}</span>
               </div>
             </div>
           </div>
@@ -570,7 +571,7 @@ export default function SuperAdminCentersPage() {
             <div className="flex items-center gap-4 text-xs text-[var(--foreground-faint)] mb-3">
               <span>{c._count.utilisateurs} users</span>
               <span>{c._count.groupes} groups</span>
-              <span className="ml-auto text-neutral-400">{new Date(c.createdAt).toLocaleDateString("fr-FR")}</span>
+              <span className="ml-auto text-neutral-400">{formatDate(c.createdAt)}</span>
             </div>
             <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]">
               <button onClick={() => openAdmins(c)} className="flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-blue-50 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors">
@@ -650,7 +651,7 @@ export default function SuperAdminCentersPage() {
                   </span>
                 </td>
                 <td className="px-4 py-2.5 text-[13px] text-[var(--foreground-faint)]">
-                  {new Date(c.createdAt).toLocaleDateString("fr-FR")}
+                  {formatDate(c.createdAt)}
                 </td>
                 <td className="px-4 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-1">

@@ -3,6 +3,14 @@ import { requireActiveCenter, ADMIN_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { round2 } from "@/lib/teacher-finance";
 import { getAdminDashboardMonthData, getReversePendingCenterParts } from "@/lib/admin-dashboard-data";
+import {
+  APP_TIMEZONE,
+  appNow,
+  endOfMonthInstant,
+  monthKey,
+  startOfMonthInstant,
+  zonedParts,
+} from "@/lib/timezone";
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,14 +20,15 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const monthParam = searchParams.get("month");
 
-    const now = new Date();
-    const selectedMonth = monthParam || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const now = appNow();
+    const selectedMonth = monthParam || monthKey(now);
     const [yearStr, monthStr] = selectedMonth.split("-");
     const year = parseInt(yearStr);
     const month = parseInt(monthStr);
 
-    const startDate = new Date(year, month - 1, 1);
-    const endDate = new Date(year, month, 0, 23, 59, 59);
+    const monthAnchor = new Date(Date.UTC(year, month - 1, 15));
+    const startDate = startOfMonthInstant(monthAnchor);
+    const endDate = endOfMonthInstant(monthAnchor);
 
     const centreId = (session.user as any).centerId;
 
@@ -75,14 +84,17 @@ async function computeMonthlyHistory(
   centreId: string,
   now: Date
 ): Promise<{ month: string; totalBenefice: number; totalRecu: number; totalSalaire: number }[]> {
-  const twelveMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  const p = zonedParts(now);
+  const twelveMonthsAgo = startOfMonthInstant(
+    new Date(Date.UTC(p.year, p.month - 12, 15))
+  );
 
   const [paymentRows, reverseRows] = await Promise.all([
     prisma.$queryRawUnsafe<
       { month: string; prof_id: string | null; recu: number; benefice: number }[]
     >(
       `
-      SELECT TO_CHAR(pa.date_paiement, 'YYYY-MM') AS month, g.prof_id,
+      SELECT TO_CHAR(pa.date_paiement AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM') AS month, g.prof_id,
              SUM(pa.montant)::float AS recu,
              SUM(COALESCE(pa.part_centre, (pa.montant * COALESCE(tb.taux_pourcentage, 20)) / 100))::float AS benefice
       FROM paiements pa
@@ -90,7 +102,7 @@ async function computeMonthlyHistory(
       LEFT JOIN taux_benefices tb ON tb.prof_id = g.prof_id
       WHERE g.center_id = $1::uuid AND pa.date_paiement >= $2::timestamptz
         AND pa.collecte_par_prof = false
-      GROUP BY TO_CHAR(pa.date_paiement, 'YYYY-MM'), g.prof_id
+      GROUP BY TO_CHAR(pa.date_paiement AT TIME ZONE '${APP_TIMEZONE}', 'YYYY-MM'), g.prof_id
       `,
       centreId,
       twelveMonthsAgo
@@ -123,8 +135,8 @@ async function computeMonthlyHistory(
 
   const monthlyHistory: { month: string; totalBenefice: number; totalRecu: number; totalSalaire: number }[] = [];
   for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const mLabel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const d = new Date(Date.UTC(p.year, p.month - 1 - i, 1));
+    const mLabel = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const agg = monthAgg.get(mLabel) ?? { recu: 0, benefice: 0, settled: 0 };
     monthlyHistory.push({
       month: mLabel,

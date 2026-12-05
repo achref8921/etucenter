@@ -3,6 +3,11 @@
 import { useEffect, useState, type ComponentType } from "react";
 import Link from "next/link";
 import {
+  appNow,
+  startOfDayInstant,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
+import {
   Wallet,
   AlertTriangle,
   Users,
@@ -120,19 +125,22 @@ type SeanceData = {
 };
 
 export function SeancesUpcoming({ seances }: { seances: SeanceData[] }) {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => appNow());
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 30000);
+    const interval = setInterval(() => setNow(appNow()), 30000);
     return () => clearInterval(interval);
   }, []);
 
   const sessionTiming = (s: SeanceData): { label: string; live: boolean } | null => {
-    const start = new Date(s.date);
+    const dateStr = s.date.slice(0, 10);
+    const start = startOfDayInstant(new Date(`${dateStr}T12:00:00Z`));
     if (s.statut === "annulee") return null;
     if (s.statut === "en_cours") return { label: "En cours", live: true };
     if (start <= now) {
-      const end = s.heureFin ? new Date(s.heureFin) : null;
+      const end = s.heureFin
+        ? zonedDateTimeFromParts(dateStr, s.heureFin.split("T")[1] ?? "23:59:59")
+        : null;
       if (end && now < end) return { label: "En cours", live: true };
       return null;
     }

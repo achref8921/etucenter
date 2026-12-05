@@ -3,6 +3,7 @@ import { requireActiveCenter, ELEVE_ROLES } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { calculateTotalDue, calculateTotalPaid, calculateUnpaid } from "@/lib/calculations";
+import { dayValue } from "@/lib/timezone";
 
 export async function GET() {
   try {
@@ -32,8 +33,7 @@ export async function GET() {
     });
 
     const groupeIds = inscriptions.map((i: any) => i.groupeId);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = dayValue(new Date());
 
     const [seances, presences] = groupeIds.length
       ? await Promise.all([
@@ -102,7 +102,7 @@ export async function GET() {
           },
           seances: {
             total: groupeSeances.length,
-            aVenir: groupeSeances.filter((s: any) => new Date(s.date) >= today && s.statut !== "annulee").length,
+            aVenir: groupeSeances.filter((s: any) => dayValue(new Date(s.date)) >= today && s.statut !== "annulee").length,
             // Liste des séances du groupe (hors annulées) : utilisée par
             // l'écran « Mes groupes » pour ouvrir les supports de la séance.
             // Ce champ est purely additif, les compteurs ci-dessus sont

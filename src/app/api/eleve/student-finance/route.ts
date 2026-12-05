@@ -20,8 +20,8 @@ export async function GET(request: NextRequest) {
     const toRaw = searchParams.get("to");
     const page = Number(searchParams.get("page") ?? "1");
 
-    const from = fromRaw ? new Date(`${fromRaw}T00:00:00`) : undefined;
-    const to = toRaw ? new Date(`${toRaw}T23:59:59`) : undefined;
+    const from = fromRaw ? new Date(`${fromRaw}T00:00:00.000Z`) : undefined;
+    const to = toRaw ? new Date(`${toRaw}T23:59:59.999Z`) : undefined;
 
     const [ledger, balance, netBalance] = await Promise.all([
       listStudentTransactions({ centerId, eleveId, from, to, type, page }),

@@ -26,6 +26,7 @@ import {
   Filter,
 } from "lucide-react";
 import { formatCurrency, formatDateTime, formatDate } from "@/lib/utils";
+import { appNow, dateKey, formatTime as formatTimeTz } from "@/lib/timezone";
 import TimeInput from "@/components/time-input";
 import { Button, PageHeader, MetricCard } from "@/components/ui";
 
@@ -514,8 +515,8 @@ export default function FinancesPage() {
       groupeId: defaultGroups.length === 1 ? defaultGroups[0].id : "",
       amount: 0,
       credit: true,
-      date: new Date().toISOString().slice(0, 10),
-      time: new Date().toTimeString().slice(0, 5),
+      date: dateKey(appNow()),
+      time: formatTimeTz(appNow()),
       paymentMethod: "especes",
       notes: "",
     });
@@ -1794,7 +1795,7 @@ export default function FinancesPage() {
               )}
               <div className="flex justify-between">
                 <span className="text-[var(--foreground-faint)]">Créée le</span>
-                <span className="font-medium">{new Date(detailTx.createdAt).toLocaleString("fr-FR")}</span>
+                <span className="font-medium">{formatDateTime(detailTx.createdAt)}</span>
               </div>
             </div>
             <div className="flex shrink-0 items-center justify-end border-t border-[var(--border)] px-6 py-4">

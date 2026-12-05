@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Plus, X, Loader2, Pencil, Trash2, CalendarPlus, CalendarCheck, Clock, CheckCircle2, XCircle } from "lucide-react";
 import { formatDate, formatTime, todayDateInputValue, RATTRAPAGE_DATE_FUTURE_MESSAGE } from "@/lib/utils";
+import {
+  appNow,
+  endOfDayInstant,
+  zonedDateTimeFromParts,
+} from "@/lib/timezone";
 import ConfirmDelete from "@/components/confirm-delete";
 import SeanceDocumentsModal from "@/components/seance-documents-modal";
 import SeanceFilesButton from "@/components/seance-files-button";
@@ -363,14 +368,14 @@ export default function ProfSeancesPage() {
   };
 
   const isSessionPast = (s: Seance): boolean => {
-    const now = new Date();
+    const now = appNow();
     const dateStr = s.date.split("T")[0];
     let endDate: Date;
     if (s.heureFin) {
       const timePart = s.heureFin.includes("T") ? s.heureFin.split("T")[1] : s.heureFin;
-      endDate = new Date(`${dateStr}T${timePart}`);
+      endDate = zonedDateTimeFromParts(dateStr, timePart);
     } else {
-      endDate = new Date(`${dateStr}T23:59:59Z`);
+      endDate = endOfDayInstant(new Date(`${dateStr}T12:00:00Z`));
     }
     return now > endDate;
   };

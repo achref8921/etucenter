@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, Fragment } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { appNow, monthKey } from "@/lib/timezone";
 import dynamic from "next/dynamic";
 import {
   TrendingUp,
@@ -112,8 +113,7 @@ function formatMonthLabel(m: string): string {
 }
 
 function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthKey(appNow());
 }
 
 export default function AdminBeneficesPage() {
@@ -489,7 +489,7 @@ export default function AdminBeneficesPage() {
                                             {d.student ? `${d.student.prenom} ${d.student.nom}` : "—"}
                                           </td>
                                           <td className="py-1.5 pr-4 text-[var(--foreground-faint)]">
-                                            {new Date(d.date).toLocaleDateString("fr-FR")}
+                                            {formatDate(d.date)}
                                           </td>
                                           <td className="py-1.5 pr-4 text-right tabular-nums text-[var(--foreground-subtle)]">
                                             {formatCurrency(d.amountDue)}
@@ -724,7 +724,7 @@ export default function AdminBeneficesPage() {
                       {p.groupe.nom}
                     </td>
                     <td className="px-4 py-2.5 text-[var(--foreground-faint)]">
-                      {new Date(p.datePaiement).toLocaleDateString("fr-FR")}
+                      {formatDate(p.datePaiement)}
                     </td>
                     <td className="px-4 py-2.5 font-semibold tabular-nums text-green-600 dark:text-green-400">
                       {formatCurrency(Number(p.montant))}

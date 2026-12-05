@@ -21,6 +21,8 @@ import {
   RoleShareChart,
   UsageActivityChart,
 } from "@/components/charts/analytics-charts";
+import { formatDate } from "@/lib/timezone";
+import { appNow, dateKey } from "@/lib/timezone";
 
 interface Overview {
   activeUsersToday: number;
@@ -158,7 +160,7 @@ function formatRelative(iso: string | null): string {
   if (h < 24) return `Il y a ${h} h`;
   const d = Math.floor(h / 24);
   if (d < 30) return `Il y a ${d} j`;
-  return new Date(iso).toLocaleDateString("fr-TN");
+  return formatDate(iso);
 }
 
 function DeltaBadge({ value }: { value: number }) {
@@ -349,7 +351,7 @@ export default function SuperAdminUsagePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `usage-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `usage-${range}-${dateKey(appNow())}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
