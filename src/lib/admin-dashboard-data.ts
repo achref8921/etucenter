@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { DEFAULT_CENTER_SHARE, getTeacherDashboardFinance, round2 } from "./teacher-finance";
 import { dayValue, zonedTimeToUtc } from "./timezone";
+import { getCenterMiscTotals } from "./center-finance";
 
 export interface DashboardMonthData {
   selectedMonth: string;
@@ -12,6 +13,9 @@ export interface DashboardMonthData {
   totalTeachers: number;
   reverseSettledRevenue: number;
   reversePendingBalance: number;
+  totalExpenses: number;
+  totalDirectRevenue: number;
+  netProfit: number;
   profs: {
     prof: { id: string; nom: string; prenom: string };
     taux: number;
@@ -221,16 +225,26 @@ export async function getAdminDashboardMonthData(
     totalReverseSettled += rev;
   }
 
+  const misc = await getCenterMiscTotals(centerId, month);
+  const totalCenterBenefit = round2(totalCenterEarnings + totalReverseSettled);
+  // Bénéfice net = bénéfice centre (séances + règlements)
+  //               + revenus directs (ex. contribution d'un prof)
+  //               − dépenses opérationnelles
+  const netProfit = round2(totalCenterBenefit + misc.revenuesTotal - misc.expensesTotal);
+
   return {
     selectedMonth: month,
     netCenterEarnings: totalCenterEarnings,
-    totalCenterBenefit: round2(totalCenterEarnings + totalReverseSettled),
+    totalCenterBenefit,
     netPaidSessionsRevenue: totalNetRevenue,
     totalUnpaid: Number(unpaidResult[0]?.total || 0),
     totalStudents,
     totalTeachers,
     reverseSettledRevenue: round2(totalReverseSettled),
     reversePendingBalance: round2(Number(reversePending._sum.balance ?? 0)),
+    totalExpenses: misc.expensesTotal,
+    totalDirectRevenue: misc.revenuesTotal,
+    netProfit,
     profs: profsData,
   };
 }

@@ -64,6 +64,28 @@ export function dayKeyValue(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Totaux (sans la liste) des dépenses et revenus directs d'un mois. */
+export async function getCenterMiscTotals(
+  centerId: string,
+  month: string
+): Promise<{ expensesTotal: number; revenuesTotal: number }> {
+  const { start, next } = miscMonthBounds(month);
+  const [expenses, revenues] = await Promise.all([
+    prisma.centerExpense.aggregate({
+      _sum: { amount: true },
+      where: { centerId, date: { gte: start, lt: next } },
+    }),
+    prisma.centerRevenue.aggregate({
+      _sum: { amount: true },
+      where: { centerId, date: { gte: start, lt: next } },
+    }),
+  ]);
+  return {
+    expensesTotal: round2(Number(expenses._sum.amount ?? 0)),
+    revenuesTotal: round2(Number(revenues._sum.amount ?? 0)),
+  };
+}
+
 /** Liste + totaux des dépenses et revenus directs d'un centre pour un mois. */
 export async function getCenterMiscForMonth(
   centerId: string,

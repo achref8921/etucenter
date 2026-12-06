@@ -112,6 +112,11 @@ async function DashboardContent({ month }: { month: string }) {
   const revenue = data.netPaidSessionsRevenue;
   const centerShare =
     revenue > 0 ? Math.round((data.totalCenterBenefit / revenue) * 100) : 0;
+  const hasMisc = data.totalExpenses > 0 || data.totalDirectRevenue > 0;
+  const netMargin =
+    revenue > 0
+      ? Math.min(100, Math.max(0, Math.round((data.netProfit / revenue) * 100)))
+      : 0;
 
   const profsSorted = [...data.profs].sort((a, b) => b.netRevenue - a.netRevenue);
   const activeProfs = profsSorted.filter((p) => p.netRevenue > 0);
@@ -141,11 +146,15 @@ async function DashboardContent({ month }: { month: string }) {
             <MetricCard
               className="h-full"
               label="Bénéfice Net du Centre"
-              value={data.totalCenterBenefit}
-              sub={`${centerShare}% de ${formatCurrency(revenue)}`}
+              value={data.netProfit}
+              sub={
+                hasMisc
+                  ? `Brut ${formatCurrency(data.totalCenterBenefit)} · Dépenses ${formatCurrency(data.totalExpenses)}`
+                  : `${centerShare}% de ${formatCurrency(revenue)}`
+              }
               icon={Banknote}
               tone="primary"
-              ring={centerShare}
+              ring={hasMisc ? netMargin : centerShare}
               spark={benefitSpark}
               href={`/admin/benefices?month=${month}`}
             />
