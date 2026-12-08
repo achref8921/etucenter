@@ -25,7 +25,10 @@ export function DayNavigator({ day, todayKey, month, label }: DayNavigatorProps)
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const go = (key: string) => router.push(`/admin?month=${month}&jour=${key}`);
+  // `scroll: false` conserve la position de lecture : sans cela, Next remonte
+  // en haut de page à chaque changement de jour (très gênant sur mobile).
+  const go = (key: string) =>
+    router.push(`/admin?month=${month}&jour=${key}`, { scroll: false });
   const canGoNext = shiftKey(day, 1) <= todayKey;
 
   const openPicker = () => {

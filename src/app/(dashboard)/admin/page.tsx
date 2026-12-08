@@ -266,6 +266,7 @@ async function DashboardContent({ month, day }: { month: string; day: string }) 
                   <Link
                     href={`/admin?month=${month}`}
                     prefetch={false}
+                    scroll={false}
                     className="text-[11px] font-medium text-[var(--primary)] hover:underline"
                   >
                     Revenir à aujourd&apos;hui
