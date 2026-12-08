@@ -22,7 +22,7 @@ interface WhatsNewContextValue {
   /** Ferme la bulle d'information. */
   dismissHint: () => void;
   /** Ouvre l'annonce détaillée (permet de la relire à tout moment). */
-  openWhatsNew: () => void;
+  openWhatsNew: (featureId?: string) => void;
 }
 
 const WhatsNewContext = createContext<WhatsNewContextValue>({
@@ -90,7 +90,8 @@ export function WhatsNewProvider({ userId, role, children }: WhatsNewProviderPro
     setSeenIds(userId ? readSeen(userId) : []);
   }, [userId]);
 
-  const seenSet = useMemo(() => new Set(seenIds ?? []), [seenIds]);  const unseen = useMemo(
+  const seenSet = useMemo(() => new Set(seenIds ?? []), [seenIds]);
+  const unseen = useMemo(
     () => features.filter((feature) => !seenSet.has(feature.id)),
     [features, seenSet]
   );
@@ -133,18 +134,22 @@ export function WhatsNewProvider({ userId, role, children }: WhatsNewProviderPro
       // L'utilisateur a déjà ouvert le détail entre-temps : pas de doublon.
       if (dialogOpenRef.current) return;
       setHint(pending[0]);
-      // L'annonce a été signalée sur cet appareil : la bulle ne reviendra pas
-      // au prochain chargement, mais reste accessible via l'icône.
-      markSeen([pending[0].id]);
+      // Une seule bulle par appareil : on marque toutes les annonces en
+      // attente comme vues. Les plus anciennes restent lisibles via l'icône.
+      markSeen(pending.map((feature) => feature.id));
     }, SHOW_DELAY_MS);
   }, [userId, role, markSeen]);
 
-  const openWhatsNew = useCallback(() => {
+  const openWhatsNew = useCallback((featureId?: string) => {
     if (features.length === 0) return;
     setHint(null);
-    setQueue(features);
+    // Depuis la bulle, on ouvre uniquement l'annonce signalée ; depuis
+    // l'icône, on présente les annonces non lues (ou tout l'historique).
+    const targeted = featureId ? features.filter((feature) => feature.id === featureId) : [];
+    const list = targeted.length > 0 ? targeted : unseen.length > 0 ? unseen : features;
+    setQueue(list);
     setOpen(true);
-  }, [features]);
+  }, [features, unseen]);
 
   const dismissHint = useCallback(() => setHint(null), []);
 

@@ -84,7 +84,7 @@ export function WhatsNewButton() {
       <button
         ref={buttonRef}
         type="button"
-        onClick={openWhatsNew}
+        onClick={() => openWhatsNew()}
         aria-label={hasUnseen ? "Nouveautés : annonce non lue" : "Nouveautés"}
         title="Nouveautés"
         className="relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
@@ -155,7 +155,7 @@ export function WhatsNewButton() {
                 >
                   Plus tard
                 </button>
-                <Button type="button" variant="primary" size="sm" onClick={openWhatsNew}>
+                <Button type="button" variant="primary" size="sm" onClick={() => openWhatsNew(hint.id)}>
                   Découvrir
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>

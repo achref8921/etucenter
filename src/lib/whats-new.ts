@@ -32,10 +32,42 @@ export interface WhatsNewFeature {
   steps: WhatsNewStep[];
   cta: { label: string; href: string; targetId?: string };
   /** Illustration optionnelle, résolue par le dialogue. */
-  illustration?: "day-navigator";
+  illustration?: "day-navigator" | "misc-finance";
 }
 
 export const WHATS_NEW_FEATURES: WhatsNewFeature[] = [
+  {
+    id: "depenses-revenus-directs-2026-12",
+    releasedAt: "2026-12-08",
+    period: "Décembre 2026",
+    roles: ["admin"],
+    title: "Suivez les dépenses et revenus hors séances",
+    summary:
+      "Enregistrez les charges du centre et les revenus qui ne viennent pas des séances. Le bénéfice net est recalculé automatiquement, ici comme sur le tableau de bord.",
+    steps: [
+      {
+        title: "Ouvrez la page Bénéfices",
+        description:
+          "Dans Finances → Bénéfices, repérez la carte « Dépenses & revenus directs ».",
+      },
+      {
+        title: "Ajoutez une ligne",
+        description:
+          "Cliquez sur « Ajouter » : choisissez Dépense ou Revenu direct, puis le montant, la catégorie et la date.",
+      },
+      {
+        title: "Suivez le bénéfice net",
+        description:
+          "Les totaux sont intégrés au bénéfice net du mois, avec le détail Brut, Revenus directs et Dépenses.",
+      },
+    ],
+    cta: {
+      label: "Ouvrir les finances",
+      href: "/admin/benefices#depenses-revenus-directs",
+      targetId: "depenses-revenus-directs",
+    },
+    illustration: "misc-finance",
+  },
   {
     id: "historique-seances-2026-12",
     releasedAt: "2026-12-08",

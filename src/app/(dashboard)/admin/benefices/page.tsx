@@ -427,10 +427,12 @@ export default function AdminBeneficesPage() {
         </div>
       )}
 
-      <MiscFinancePanel
-        month={selectedMonth}
-        onChanged={() => fetchBenefices(selectedMonth)}
-      />
+      <div id="depenses-revenus-directs" className="scroll-mt-24">
+        <MiscFinancePanel
+          month={selectedMonth}
+          onChanged={() => fetchBenefices(selectedMonth)}
+        />
+      </div>
 
       {beneficesData && beneficesData.totalUnpaid > 0 && (
         <div className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-all duration-300 hover:shadow-[var(--shadow-md)]">

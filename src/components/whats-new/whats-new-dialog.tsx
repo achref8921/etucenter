@@ -66,8 +66,50 @@ function DayNavigatorIllustration() {
   );
 }
 
+/** Aperçu miniature et décoratif du suivi des dépenses et revenus directs. */
+function MiscFinanceIllustration() {
+  return (
+    <div
+      aria-hidden="true"
+      className="rounded-[14px] border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[12px] font-semibold text-[var(--foreground)]">
+          Dépenses &amp; revenus directs
+        </p>
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--foreground-faint)]">
+          Décembre
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+          <p className="text-[10px] font-medium text-[var(--foreground-faint)]">Revenus directs</p>
+          <p className="mt-0.5 text-[12px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            + 250,00 DT
+          </p>
+        </div>
+        <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+          <p className="text-[10px] font-medium text-[var(--foreground-faint)]">Dépenses</p>
+          <p className="mt-0.5 text-[12px] font-bold tabular-nums text-rose-600 dark:text-rose-400">
+            − 120,00 DT
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex items-center justify-between rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+        <span className="text-[10.5px] font-medium text-[var(--foreground-subtle)]">
+          Bénéfice net
+        </span>
+        <span className="text-[12px] font-bold tabular-nums text-[var(--primary)]">130,00 DT</span>
+      </div>
+    </div>
+  );
+}
+
 const ILLUSTRATIONS: Record<NonNullable<WhatsNewFeature["illustration"]>, () => React.ReactNode> = {
   "day-navigator": DayNavigatorIllustration,
+  "misc-finance": MiscFinanceIllustration,
 };
 
 /**
@@ -85,13 +127,39 @@ function spotlight(element: HTMLElement) {
   }, 3200);
 }
 
+function centre(element: HTMLElement) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+}
+
 function scrollToTarget(targetId: string) {
   const target = document.getElementById(targetId);
   if (!target) return false;
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+  centre(target);
   spotlight(target);
   return true;
+}
+
+/**
+ * Après une navigation, la zone cible n'est créée qu'une fois la page montée
+ * (et parfois seulement après le chargement des données). On attend donc son
+ * apparition avant de faire défiler, plutôt que de compter sur le fragment
+ * d'URL que Next traite trop tôt.
+ */
+function scrollToTargetWhenReady(targetId: string, timeoutMs = 6000) {
+  const started = performance.now();
+  const step = () => {
+    const target = document.getElementById(targetId);
+    if (target) {
+      // Laisse le navigateur terminer la mise en page avant de mesurer.
+      window.setTimeout(() => scrollToTarget(targetId), 120);
+      return;
+    }
+    if (performance.now() - started < timeoutMs) {
+      window.requestAnimationFrame(step);
+    }
+  };
+  window.requestAnimationFrame(step);
 }
 
 export function WhatsNewDialog({ features, onClose, onView }: WhatsNewDialogProps) {
@@ -169,7 +237,9 @@ export function WhatsNewDialog({ features, onClose, onView }: WhatsNewDialogProp
     // On attend la fermeture (déverrouillage du défilement du body) avant de
     // faire défiler la page vers la zone concernée.
     window.setTimeout(() => {
-      if (!scrollToTarget(targetId)) router.push(href);
+      if (scrollToTarget(targetId)) return;
+      router.push(href);
+      scrollToTargetWhenReady(targetId);
     }, 180);
   };
 
@@ -276,7 +346,7 @@ export function WhatsNewDialog({ features, onClose, onView }: WhatsNewDialogProp
                 </span>
               </>
             ) : (
-              <span className="text-[11px] font-medium text-[var(--foreground-faint)]">
+              <span className="hidden text-[11px] font-medium text-[var(--foreground-faint)] sm:inline">
                 Astuce : rouvrez cette annonce depuis l&apos;icône mégaphone.
               </span>
             )}
