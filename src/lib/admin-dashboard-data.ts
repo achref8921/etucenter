@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { DEFAULT_CENTER_SHARE, getTeacherDashboardFinance, round2 } from "./teacher-finance";
-import { dayValue, zonedTimeToUtc } from "./timezone";
+import { dayValue, dayValueFromKey, zonedTimeToUtc } from "./timezone";
 import { getCenterMiscTotals } from "./center-finance";
 
 export interface DashboardMonthData {
@@ -446,10 +446,13 @@ export interface TodaySeance {
   elevesCount: number;
 }
 
-export async function getAdminTodaySeances(centerId: string): Promise<TodaySeance[]> {
+export async function getAdminTodaySeances(
+  centerId: string,
+  dayKey?: string
+): Promise<TodaySeance[]> {
   // `Seance.date` est un `@db.Date` : on le compare au jour calendaire du
   // fuseau du centre, quel que soit le fuseau du serveur.
-  const today = dayValue(new Date());
+  const today = dayKey ? dayValueFromKey(dayKey) : dayValue(new Date());
 
   const seances = await prisma.seance.findMany({
     where: {

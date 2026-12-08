@@ -134,6 +134,12 @@ export function dayValue(
   return new Date(Date.UTC(p.year, p.month - 1, p.day));
 }
 
+/** `Date` à minuit UTC correspondant à une clé `YYYY-MM-DD` (`@db.Date`). */
+export function dayValueFromKey(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
 /** Minuit réel (instant UTC) du jour calendaire du fuseau. */
 export function startOfDayInstant(
   date: Date = new Date(),

@@ -22,7 +22,14 @@ import {
   getReversePendingCenterParts,
 } from "@/lib/admin-dashboard-data";
 import { MonthSelector } from "@/components/month-selector";
-import { APP_TIMEZONE, appNow, monthKey, timeValueToHm } from "@/lib/timezone";
+import { DayNavigator } from "@/components/admin/day-navigator";
+import {
+  appNow,
+  dateKey,
+  dayValueFromKey,
+  monthKey,
+  timeValueToHm,
+} from "@/lib/timezone";
 import {
   Card,
   CardHeader,
@@ -94,20 +101,22 @@ function CardPanel({
   );
 }
 
-async function DashboardContent({ month }: { month: string }) {
+async function DashboardContent({ month, day }: { month: string; day: string }) {
   const session = await getServerSession(authOptions);
   const centerId = (session?.user as any)?.centerId;
   const data = await getAdminDashboardMonthData(centerId, month);
-  const todaySeances = await getAdminTodaySeances(centerId);
+  const daySeances = await getAdminTodaySeances(centerId, day);
   const pendingParts = await getReversePendingCenterParts(centerId);
   const pendingPartsBalance = pendingParts.reduce((sum, p) => sum + p.balance, 0);
 
-  const todayLabel = new Intl.DateTimeFormat("fr-FR", {
+  const todayKeyValue = dateKey(appNow());
+  const isToday = day === todayKeyValue;
+  const dayLabel = new Intl.DateTimeFormat("fr-FR", {
     weekday: "long",
     day: "numeric",
     month: "long",
-    timeZone: APP_TIMEZONE,
-  }).format(appNow());
+    timeZone: "UTC",
+  }).format(dayValueFromKey(day));
 
   const revenue = data.netPaidSessionsRevenue;
   const centerShare =
@@ -236,30 +245,44 @@ async function DashboardContent({ month }: { month: string }) {
 
         <CardPanel className="flex flex-col p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-[15px] font-semibold tracking-tight text-[var(--foreground)]">
-                Activité du jour
+                {isToday ? "Activité du jour" : "Historique des séances"}
               </h3>
-              <p className="mt-0.5 text-[12px] capitalize text-[var(--foreground-faint)]">
-                {todayLabel}
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <DayNavigator
+                  day={day}
+                  todayKey={todayKeyValue}
+                  month={month}
+                  label={dayLabel}
+                />
+                {!isToday && (
+                  <Link
+                    href={`/admin?month=${month}`}
+                    prefetch={false}
+                    className="text-[11px] font-medium text-[var(--primary)] hover:underline"
+                  >
+                    Revenir à aujourd&apos;hui
+                  </Link>
+                )}
+              </div>
             </div>
-            <Badge variant="primary">{todaySeances.length}</Badge>
+            <Badge variant="primary">{daySeances.length}</Badge>
           </div>
 
-          {todaySeances.length === 0 ? (
+          {daySeances.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
               <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--foreground-faint)]">
                 <CalendarDays className="h-5 w-5" />
               </span>
               <p className="text-[13px] font-medium text-[var(--foreground)]">Aucune séance</p>
               <p className="mt-0.5 text-[12px] text-[var(--foreground-faint)]">
-                Rien de planifié aujourd&apos;hui
+                {isToday ? "Rien de planifié aujourd'hui" : "Aucune séance enregistrée ce jour-là"}
               </p>
             </div>
           ) : (
             <ul className="-mx-1 space-y-1">
-              {todaySeances.slice(0, 5).map((s) => (
+              {daySeances.slice(0, 5).map((s) => (
                 <li key={s.id}>
                   <Link
                     href={`/admin/groupes/${s.groupe.id}`}
@@ -285,6 +308,14 @@ async function DashboardContent({ month }: { month: string }) {
                 </li>
               ))}
             </ul>
+          )}
+
+          {daySeances.length > 5 && (
+            <p className="mt-2 text-[11px] font-medium text-[var(--foreground-faint)]">
+              + {daySeances.length - 5} autre
+              {daySeances.length - 5 > 1 ? "s" : ""} séance
+              {daySeances.length - 5 > 1 ? "s" : ""} ce jour-là
+            </p>
           )}
         </CardPanel>
       </div>
@@ -489,13 +520,24 @@ async function DashboardContent({ month }: { month: string }) {
   );
 }
 
+function normalizeDayParam(value?: string): string {
+  const today = dateKey(appNow());
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return today;
+  const parsed = dayValueFromKey(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    return today;
+  }
+  return value > today ? today : value;
+}
+
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; jour?: string }>;
 }) {
   const params = await searchParams;
   const month = params.month || getCurrentMonth();
+  const day = normalizeDayParam(params.jour);
 
   return (
     <div className="space-y-[var(--space-section-y)]">
@@ -521,7 +563,7 @@ export default async function AdminDashboardPage({
           </div>
         }
       >
-        <DashboardContent month={month} />
+        <DashboardContent month={month} day={day} />
       </Suspense>
     </div>
   );
