@@ -16,6 +16,7 @@ import CenterWatermark from "./center-watermark";
 import RouteTransition from "./route-transition";
 import { setCachedBranding } from "@/lib/branding-cache";
 import { ChatUnreadProvider } from "@/components/chat/chat-unread-provider";
+import { WhatsNewProvider } from "@/components/whats-new/whats-new-provider";
 import { AlertTriangle, Clock, CreditCard } from "lucide-react";
 import type { CenterSubscriptionNotice } from "@/lib/subscription-service";
 import { formatDateLong } from "@/lib/timezone";
@@ -134,7 +135,9 @@ function SubscriptionBanner({ notice }: { notice: CenterSubscriptionNotice }) {
 export default function DashboardLayoutClient(props: DashboardLayoutProps) {
   return (
     <NavModeProvider>
-      <DashboardShell {...props} />
+      <WhatsNewProvider userId={props.user.id} role={props.user.role}>
+        <DashboardShell {...props} />
+      </WhatsNewProvider>
     </NavModeProvider>
   );
 }

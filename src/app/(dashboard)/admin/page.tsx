@@ -88,12 +88,15 @@ function StatutBadge({ statut }: { statut: string }) {
 function CardPanel({
   children,
   className,
+  id,
 }: {
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
     <div
+      id={id}
       className={`rounded-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] ${className ?? ""}`}
     >
       {children}
@@ -243,7 +246,10 @@ async function DashboardContent({ month, day }: { month: string; day: string }) 
           )}
         </CardPanel>
 
-        <CardPanel className="flex flex-col p-5">
+        <CardPanel
+          id="activite-du-jour"
+          className="flex scroll-mt-24 flex-col p-5"
+        >
           <div className="mb-4 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-[15px] font-semibold tracking-tight text-[var(--foreground)]">

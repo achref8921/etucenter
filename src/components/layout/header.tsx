@@ -5,6 +5,7 @@ import { LogOut, Menu, Sun, Moon, ImageOff, Image as ImageIcon } from "lucide-re
 import AccountSwitcher from "@/components/account-switcher";
 import NotificationBellDropdown from "@/components/notification-bell-dropdown";
 import MessagesBell from "@/components/chat/messages-bell";
+import { WhatsNewButton } from "@/components/whats-new/whats-new-button";
 import UserAvatar from "@/components/user-avatar";
 import { useTheme } from "@/components/theme-provider";
 import { useWatermarkEnabled } from "@/components/layout/center-watermark";
@@ -51,6 +52,7 @@ export default function Header({ centerLogo, onMenuToggle, fallbackUser }: Heade
       </div>
 
       <div className="flex items-center gap-0.5 sm:gap-1.5">
+        <WhatsNewButton />
         <MessagesBell role={role} />
         <NotificationBellDropdown role={role} />
 
