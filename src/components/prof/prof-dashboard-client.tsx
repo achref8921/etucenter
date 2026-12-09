@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Calendar,
+  CalendarDays,
   ClipboardCheck,
+  Clock,
   FolderOpen,
   Users,
   TrendingUp,
@@ -14,7 +16,7 @@ import {
   Plus,
   AlertTriangle,
 } from "lucide-react";
-import { formatDate, formatCurrency } from "@/lib/utils";
+import { formatDate, formatCurrency, formatTime } from "@/lib/utils";
 import {
   appNow,
   monthKey,
@@ -22,15 +24,23 @@ import {
   zonedDateTimeFromParts,
 } from "@/lib/timezone";
 import { MetricCard } from "@/components/ui";
+import { DayNavigator } from "@/components/admin/day-navigator";
 import type {
   ProfDashboardSeance,
   ProfDashboardStats,
+  ProfDaySeance,
 } from "@/lib/prof-dashboard-data";
 
 interface ProfDashboardProps {
   prenom: string;
   stats: ProfDashboardStats;
   upcomingSeances: ProfDashboardSeance[];
+  daySeances: ProfDaySeance[];
+  day: string;
+  todayKey: string;
+  month: string;
+  dayLabel: string;
+  isToday: boolean;
 }
 
 const statusColor = (s: string) => {
@@ -41,10 +51,10 @@ const statusColor = (s: string) => {
 };
 
 const statusLabel = (s: string) => {
-  if (s === "planifiee") return "Planifiee";
+  if (s === "planifiee") return "Planifiée";
   if (s === "en_cours") return "En cours";
-  if (s === "terminee") return "Terminee";
-  return "Annulee";
+  if (s === "terminee") return "Terminée";
+  return "Annulée";
 };
 
 const MONTH_NAMES = [
@@ -61,6 +71,12 @@ export default function ProfDashboardClient({
   prenom,
   stats,
   upcomingSeances,
+  daySeances,
+  day,
+  todayKey,
+  month,
+  dayLabel,
+  isToday,
 }: ProfDashboardProps) {
   const router = useRouter();
   const [now, setNow] = useState(() => appNow());
@@ -166,7 +182,7 @@ export default function ProfDashboardClient({
               </div>
               <Link prefetch={false}
                 href="/prof/compte"
-                className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700"
+                className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-800"
               >
                 Voir le detail <ChevronRight className="h-3 w-3" />
               </Link>
@@ -217,6 +233,99 @@ export default function ProfDashboardClient({
                 </div>
               </div>
             </Link>
+          </div>
+
+          {/* Activité du jour / historique */}
+          <div
+            id="activite-du-jour"
+            className="scroll-mt-24 overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-5 py-3">
+              <div className="min-w-0">
+                <h2 className="text-[13px] font-semibold text-[var(--foreground)]">
+                  {isToday ? "Activité du jour" : "Historique des séances"}
+                </h2>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <DayNavigator
+                    day={day}
+                    todayKey={todayKey}
+                    month={month}
+                    label={dayLabel}
+                    basePath="/prof"
+                  />
+                  {!isToday && (
+                    <Link
+                      prefetch={false}
+                      href={`/prof?month=${month}`}
+                      scroll={false}
+                      className="text-[11px] font-medium text-[var(--primary)] hover:underline"
+                    >
+                      Revenir à aujourd&apos;hui
+                    </Link>
+                  )}
+                </div>
+              </div>
+              <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[var(--primary)]/10 px-1.5 text-[11px] font-semibold text-[var(--primary)]">
+                {daySeances.length}
+              </span>
+            </div>
+
+            {daySeances.length === 0 ? (
+              <div className="flex flex-col items-center justify-center px-5 py-8 text-center">
+                <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--foreground-faint)]">
+                  <CalendarDays className="h-5 w-5" />
+                </span>
+                <p className="text-[13px] font-medium text-[var(--foreground)]">Aucune séance</p>
+                <p className="mt-0.5 text-[12px] text-[var(--foreground-faint)]">
+                  {isToday
+                    ? "Rien de planifié aujourd'hui"
+                    : "Aucune séance enregistrée ce jour-là"}
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {daySeances.slice(0, 5).map((seance) => (
+                  <li key={seance.id}>
+                    <Link
+                      prefetch={false}
+                      href={`/prof/presences/${seance.id}`}
+                      title="Ouvrir la feuille de présence"
+                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--surface-muted)]"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+                        <Clock className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium text-[var(--foreground)]">
+                          {seance.groupe.nom}
+                        </p>
+                        <p className="truncate text-[11.5px] text-[var(--foreground-faint)]">
+                          {formatTime(seance.heureDebut) || "—"}
+                          {seance.heureFin ? ` – ${formatTime(seance.heureFin)}` : ""}
+                          {seance.presencesCount > 0
+                            ? ` · ${seance.presencesCount} présence${seance.presencesCount > 1 ? "s" : ""}`
+                            : ""}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${statusColor(seance.statut)}`}
+                      >
+                        {statusLabel(seance.statut)}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-neutral-300 dark:text-neutral-600" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {daySeances.length > 5 && (
+              <p className="border-t border-[var(--border)] px-5 py-2.5 text-[11px] font-medium text-[var(--foreground-faint)]">
+                + {daySeances.length - 5} autre
+                {daySeances.length - 5 > 1 ? "s" : ""} séance
+                {daySeances.length - 5 > 1 ? "s" : ""} ce jour-là
+              </p>
+            )}
           </div>
 
           {/* Mes Groupes table */}

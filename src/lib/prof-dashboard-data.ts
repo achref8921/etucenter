@@ -6,7 +6,7 @@ import {
   getTeacherProfit,
   monthRange,
 } from "@/lib/teacher-finance";
-import { dayValue } from "@/lib/timezone";
+import { dayValue, dayValueFromKey } from "@/lib/timezone";
 
 export interface ProfDashboardGroup {
   id: string;
@@ -40,6 +40,16 @@ export interface ProfDashboardSeance {
   statut: string;
   groupe: { id: string; nom: string };
   _count: { presences: number };
+}
+
+export interface ProfDaySeance {
+  id: string;
+  date: string;
+  heureDebut: string | null;
+  heureFin: string | null;
+  statut: string;
+  groupe: { id: string; nom: string };
+  presencesCount: number;
 }
 
 export async function getProfDashboardStats(
@@ -129,4 +139,45 @@ export async function getProfUpcomingSeances(
       groupe: seance.groupe,
       _count: seance._count,
     }));
+}
+
+/**
+ * Séances du professeur pour un jour donné (par défaut aujourd'hui), utilisées
+ * par la carte « Activité du jour » / « Historique des séances ».
+ */
+export async function getProfDaySeances(
+  profId: string,
+  centerId: string,
+  dayKey?: string
+): Promise<ProfDaySeance[]> {
+  // `Seance.date` est un `@db.Date` : on compare au jour calendaire du centre.
+  const day = dayKey ? dayValueFromKey(dayKey) : dayValue(new Date());
+
+  const seances = await prisma.seance.findMany({
+    where: {
+      date: day,
+      groupe: { profId, centerId },
+      statut: { not: "annulee" },
+    },
+    select: {
+      id: true,
+      date: true,
+      heureDebut: true,
+      heureFin: true,
+      statut: true,
+      groupe: { select: { id: true, nom: true } },
+      _count: { select: { presences: true } },
+    },
+    orderBy: [{ heureDebut: "asc" }, { createdAt: "desc" }],
+  });
+
+  return seances.map((seance) => ({
+    id: seance.id,
+    date: seance.date.toISOString(),
+    heureDebut: seance.heureDebut?.toISOString() ?? null,
+    heureFin: seance.heureFin?.toISOString() ?? null,
+    statut: seance.statut,
+    groupe: seance.groupe,
+    presencesCount: seance._count.presences,
+  }));
 }

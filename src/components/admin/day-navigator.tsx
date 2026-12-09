@@ -13,6 +13,8 @@ interface DayNavigatorProps {
   month: string;
   /** Libellé français du jour affiché. */
   label: string;
+  /** Page qui porte le paramètre `jour` (tableau de bord admin ou prof). */
+  basePath?: string;
 }
 
 function shiftKey(key: string, days: number): string {
@@ -21,14 +23,20 @@ function shiftKey(key: string, days: number): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
-export function DayNavigator({ day, todayKey, month, label }: DayNavigatorProps) {
+export function DayNavigator({
+  day,
+  todayKey,
+  month,
+  label,
+  basePath = "/admin",
+}: DayNavigatorProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
 
   // `scroll: false` conserve la position de lecture : sans cela, Next remonte
   // en haut de page à chaque changement de jour (très gênant sur mobile).
   const go = (key: string) =>
-    router.push(`/admin?month=${month}&jour=${key}`, { scroll: false });
+    router.push(`${basePath}?month=${month}&jour=${key}`, { scroll: false });
   const canGoNext = shiftKey(day, 1) <= todayKey;
 
   const openPicker = () => {
@@ -66,7 +74,7 @@ export function DayNavigator({ day, todayKey, month, label }: DayNavigatorProps)
         className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
       >
         <CalendarDays className="h-3.5 w-3.5 text-[var(--foreground-faint)]" />
-        <span className="capitalize">{label}</span>
+        <span className="first-letter:uppercase">{label}</span>
       </button>
       <input
         ref={inputRef}

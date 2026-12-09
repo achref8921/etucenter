@@ -69,6 +69,38 @@ export const WHATS_NEW_FEATURES: WhatsNewFeature[] = [
     illustration: "misc-finance",
   },
   {
+    id: "historique-seances-prof-2026-12",
+    releasedAt: "2026-12-09",
+    period: "Décembre 2026",
+    roles: ["prof"],
+    title: "Votre tableau de bord remonte le temps",
+    summary:
+      "Consultez vos séances d'un jour passé et ouvrez directement la feuille de présence. Le détail reste identique à celui du jour : groupe, horaire et statut.",
+    steps: [
+      {
+        title: "Ouvrez le calendrier",
+        description:
+          "Dans la carte « Activité du jour » de votre tableau de bord, cliquez sur la date affichée.",
+      },
+      {
+        title: "Choisissez le jour",
+        description:
+          "Sélectionnez la date souhaitée, ou utilisez les flèches ‹ › pour passer d'un jour à l'autre.",
+      },
+      {
+        title: "Consultez la séance",
+        description:
+          "Cliquez sur une séance pour ouvrir sa feuille de présence et son détail.",
+      },
+    ],
+    cta: {
+      label: "Voir mon activité",
+      href: "/prof#activite-du-jour",
+      targetId: "activite-du-jour",
+    },
+    illustration: "day-navigator",
+  },
+  {
     id: "historique-seances-2026-12",
     releasedAt: "2026-12-08",
     period: "Décembre 2026",
