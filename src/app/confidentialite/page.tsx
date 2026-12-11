@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL = "contact@etudnet.app";
-const LAST_UPDATE = "12 novembre 2026";
+const LAST_UPDATE = "11 décembre 2026";
 
 function Section({
   title,
@@ -204,18 +204,28 @@ export default function ConfidentialitePage() {
 
           <Section title="11. Suppression du compte et des données">
             <p>
-              La suppression d'un compte peut être demandée à tout moment par
-              e-mail à{" "}
+              La suppression d'un compte peut être demandée à tout moment
+              directement depuis l'application pour les comptes élève et
+              professeur (<strong>Profil</strong> →{" "}
+              <strong>Zone dangereuse</strong> → <strong>Supprimer mon compte</strong>),
+              par e-mail à{" "}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
                 className="font-medium text-blue-700 hover:underline dark:text-blue-400"
               >
                 {CONTACT_EMAIL}
               </a>{" "}
-              ou auprès de l'administrateur du Centre. Le compte est désactivé,
-              puis les données personnelles associées sont supprimées ou
-              anonymisées, à l'exception de celles dont la conservation est
-              imposée par la loi (pièces comptables).
+              ou auprès de l'administrateur du Centre. Les modalités et les
+              données concernées sont détaillées sur la page{" "}
+              <Link
+                href="/suppression-compte"
+                className="font-medium text-blue-700 hover:underline dark:text-blue-400"
+              >
+                Supprimer votre compte
+              </Link>
+              . Le compte est désactivé, puis les données personnelles associées
+              sont supprimées ou anonymisées, à l'exception de celles dont la
+              conservation est imposée par la loi (pièces comptables).
             </p>
           </Section>
 

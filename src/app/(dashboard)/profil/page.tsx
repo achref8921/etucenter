@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { User, Loader2, Save, Edit3, Lock, Mail, Phone, Calendar, Eye, EyeOff, Trash2 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -433,18 +434,47 @@ export default function ProfilPage() {
                 </h2>
               </div>
               <div className="p-6">
-                <p className="mb-4 text-[13px] text-gray-600 dark:text-gray-400">
-                  La suppression de votre compte est <span className="font-semibold text-red-600 dark:text-red-400">irréversible</span>. Toutes vos données (inscriptions, paiements, présences, notifications) seront définitivement perdues.
-                </p>
-                <button
-                  onClick={() => { setShowDeleteModal(true); setDeleteError(null); }}
-                  className="rounded-lg border border-red-300 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-2 text-[13px] font-medium text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30"
-                >
-                  <Trash2 className="mr-1 inline h-3.5 w-3.5" /> Supprimer mon compte
-                </button>
+                {profil.role === "admin" ? (
+                  <>
+                    <p className="mb-4 text-[13px] text-gray-600 dark:text-gray-400">
+                      Votre compte administrateur est rattaché au centre et à ses
+                      données pédagogiques et financières. Sa suppression est
+                      traitée avec le responsable du centre afin de préserver les
+                      données des élèves et des professeurs.
+                    </p>
+                    <Link
+                      href="/suppression-compte"
+                      className="inline-flex items-center rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-[13px] font-medium text-red-700 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30"
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" /> Demander la suppression du compte
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-4 text-[13px] text-gray-600 dark:text-gray-400">
+                      La suppression de votre compte est <span className="font-semibold text-red-600 dark:text-red-400">irréversible</span>. Toutes vos données (inscriptions, paiements, présences, notifications) seront définitivement perdues.
+                    </p>
+                    <button
+                      onClick={() => { setShowDeleteModal(true); setDeleteError(null); }}
+                      className="rounded-lg border border-red-300 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-2 text-[13px] font-medium text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30"
+                    >
+                      <Trash2 className="mr-1 inline h-3.5 w-3.5" /> Supprimer mon compte
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-[11.5px] text-gray-500 dark:text-gray-400">
+            <Link href="/confidentialite" className="hover:underline">
+              Politique de confidentialité
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/suppression-compte" className="hover:underline">
+              Suppression de compte
+            </Link>
+          </div>
         </>
       )}
 
